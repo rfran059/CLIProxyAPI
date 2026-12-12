@@ -30,8 +30,8 @@ func TestPluginViewRegistration(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatal(err)
 	}
-	if reg.Metadata.Version != "0.2.9" {
-		t.Fatalf("version = %q, want 0.2.9", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.2.10" {
+		t.Fatalf("version = %q, want 0.2.10", reg.Metadata.Version)
 	}
 
 	raw, err = handlePluginMethod(pluginabi.MethodManagementRegister, []byte(`{}`))
