@@ -30,8 +30,8 @@ func TestPluginViewRegistration(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatal(err)
 	}
-	if reg.Metadata.Version != "0.2.7" {
-		t.Fatalf("version = %q, want 0.2.7", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.2.8" {
+		t.Fatalf("version = %q, want 0.2.8", reg.Metadata.Version)
 	}
 
 	raw, err = handlePluginMethod(pluginabi.MethodManagementRegister, []byte(`{}`))
@@ -132,13 +132,22 @@ func TestPluginViewShellPublicNoCollect(t *testing.T) {
 	if strings.Count(body, `class="value">—</div><meter`) != 2 || strings.Count(body, `quota used" hidden></meter>`) != 2 {
 		t.Fatal("expected two blank weekly values with hidden meters before unlock")
 	}
-	for _, want := range []string{`id="accountsGroup"`, `aria-pressed="false"`} {
+	for _, want := range []string{`id="accountsGroup"`, `aria-pressed="false"`, `id="modelsGroup"`, "One row per model for the selected period, busiest first."} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("shell missing grouping control %q", want)
 		}
 	}
 	if strings.Contains(body, `id="quotaGroup"`) || strings.Index(body, `id="accountsGroup"`) > strings.Index(body, `id="accountsWrap"`) {
 		t.Fatal("only the account table should have a grouping control, placed before it")
+	}
+	if strings.Index(body, `id="modelsGroup"`) > strings.Index(body, `id="modelsWrap"`) {
+		t.Fatal("model grouping control must be placed before the model table")
+	}
+	// Removed columns must not linger in any form.
+	for _, banned := range []string{"Tok/s total", "Gen time", "total_tok_s", "gen_latency_ms)"} {
+		if strings.Contains(body, banned) {
+			t.Fatalf("shell still contains removed model column %q", banned)
+		}
 	}
 
 	// Short relative path form also serves the shell.

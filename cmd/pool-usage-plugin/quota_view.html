@@ -76,7 +76,7 @@
   <div id="status" role="status" aria-live="polite"></div>
   <div class="section"><h2>Quota windows</h2><div id="quotaWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache.</p><div id="accountsWrap"></div></div>
-  <div class="section"><h2>Model usage</h2><p class="sub">One row per model for the selected period, busiest first. Tok/s is output tokens over total generation time; TTFT is the average over requests that reported it. Cost uses configured model prices only and shows — where no price is known.</p><div id="modelsWrap"></div></div>
+  <div class="section"><div class="section-head"><h2>Model usage</h2><button id="modelsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">One row per model for the selected period, busiest first.</p><div id="modelsWrap"></div></div>
   <div class="section"><h2>Issues</h2><div id="issuesWrap"></div></div>
   <div class="section"><h2>Endpoints and routes</h2><div id="endpointWrap"></div></div>
 </div>
@@ -85,9 +85,11 @@
   'use strict';
   var STORAGE_KEY = 'cpa.pool-usage.management-key';
   var GROUP_KEY = 'cpa.pool-usage.grouping';
+  var MODEL_GROUP_KEY = 'cpa.pool-usage.model-grouping';
   var key = '';
   var period = '5h';
   var grouping = 'separate';
+  var modelGrouping = 'separate';
   var lastData = null;
   var input = document.getElementById('key');
   var unlockBtn = document.getElementById('unlock');
@@ -103,8 +105,10 @@
   var issuesWrap = document.getElementById('issuesWrap');
   var endpointWrap = document.getElementById('endpointWrap');
   var groupButtons = [document.getElementById('accountsGroup')];
+  var modelGroupButton = document.getElementById('modelsGroup');
   var currentLoad = 0;
   try { if (localStorage.getItem(GROUP_KEY) === 'combined') grouping = 'combined'; } catch (e) {}
+  try { if (localStorage.getItem(MODEL_GROUP_KEY) === 'combined') modelGrouping = 'combined'; } catch (e) {}
   function pct(v) { return typeof v === 'number' ? v.toFixed(1) + '%' : '—'; }
   function setStatus(text, kind) { statusEl.textContent = text || ''; statusEl.className = kind ? kind : ''; }
   function el(tag, attrs, children) {
@@ -122,7 +126,6 @@
   function rate(v) { if (v === null || v === undefined) return '—'; var n = Number(v); return isFinite(n) ? n.toFixed(1) : '—'; }
   function ms(v) { if (v === null || v === undefined) return '—'; var n = Number(v); if (!isFinite(n)) return '—'; return n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Math.round(n) + ' ms'; }
   function money(v) { if (v === null || v === undefined) return '—'; var n = Number(v); return isFinite(n) ? '$' + n.toFixed(n < 0.01 ? 4 : 2) : '—'; }
-  function span(v) { if (v === null || v === undefined) return '—'; var n = Number(v); if (!isFinite(n) || n <= 0) return '—'; if (n < 1000) return Math.round(n) + ' ms'; if (n < 60000) return (n / 1000).toFixed(1) + ' s'; return (n / 60000).toFixed(1) + ' min'; }
   function makeTable(headers, rows, numericStart) {
     if (!rows || rows.length === 0) return el('div', { class: 'empty', text: 'No data.' });
     function column(i) { return i >= (numericStart == null ? headers.length : numericStart) ? 'numeric' : ''; }
@@ -199,11 +202,43 @@
     clear(modelsWrap);
     var r = findArray(data, ['models', 'model_usage', 'per_model']);
     if (!r) { modelsWrap.appendChild(el('div', { class: 'empty', text: 'No per-model breakdown in response.' })); return; }
-    var rows = r.arr.map(function (m) {
-      m = m || {};
-      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(typeof m.input_tokens === 'number' && typeof m.cache_read_tokens === 'number' ? m.input_tokens - m.cache_read_tokens : m.input_tokens), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), rate(m.total_tok_s), ms(m.avg_ttft_ms), ms(m.avg_latency_ms), num(m.reasoning_tokens), pct(m.cache_hit_rate), span(m.gen_latency_ms), m.cost_known ? money(m.cost) : '—'];
-    });
-    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s out','Tok/s total','Avg TTFT','Avg latency','Reasoning','Cache hit','Gen time','Cost'], rows, 2));
+    function modelRow(m) {
+      var uncached = typeof m.input_tokens === 'number' && typeof m.cache_read_tokens === 'number' ? Math.max(0, m.input_tokens - m.cache_read_tokens) : m.input_tokens;
+      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(uncached), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), ms(m.avg_latency_ms), num(m.reasoning_tokens), pct(m.cache_hit_rate), m.cost_known ? money(m.cost) : '—'];
+    }
+    var rows;
+    if (modelGrouping === 'combined') {
+      // Models stay separate; only the provider dimension collapses:
+      // openai-compatible-* merge into openai-compatible, everything
+      // else keeps its own provider. Aggregates are recomputed from
+      // the exposed sums so tok/s and averages stay exact.
+      var groups = {}, order = [];
+      r.arr.forEach(function (m) {
+        m = m || {}; var raw = m.provider || 'Unknown'; var p = /^openai-compat/i.test(raw) ? 'openai-compatible' : raw;
+        var k = (m.model || 'Unknown') + '|' + p;
+        if (!groups[k]) { groups[k] = { model: m.model || 'Unknown', provider: p, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, reasoning: 0, genLatency: 0, genOutput: 0, genRows: 0, ttftSum: 0, ttftRows: 0, cost: 0, costKnown: true }; order.push(k); }
+        var g = groups[k];
+        ['requests', 'failed', 'canceled'].forEach(function (f) { if (typeof m[f] === 'number') g[f] += m[f]; });
+        if (typeof m.total_tokens === 'number') g.tokens += m.total_tokens;
+        if (typeof m.input_tokens === 'number') g.input += m.input_tokens;
+        if (typeof m.output_tokens === 'number') g.output += m.output_tokens;
+        if (typeof m.cache_read_tokens === 'number') g.cache += m.cache_read_tokens;
+        if (typeof m.reasoning_tokens === 'number') g.reasoning += m.reasoning_tokens;
+        if (typeof m.gen_latency_ms === 'number') g.genLatency += m.gen_latency_ms;
+        if (typeof m.gen_output_tokens === 'number') g.genOutput += m.gen_output_tokens;
+        if (typeof m.gen_rows === 'number') g.genRows += m.gen_rows;
+        if (typeof m.ttft_ms_sum === 'number') g.ttftSum += m.ttft_ms_sum;
+        if (typeof m.ttft_rows === 'number') g.ttftRows += m.ttft_rows;
+        if (m.cost_known && typeof m.cost === 'number') g.cost += m.cost; else g.costKnown = false;
+      });
+      rows = order.map(function (k) {
+        var g = groups[k], eligible = g.requests - g.canceled;
+        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(Math.max(0, g.input - g.cache)), num(g.output), num(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', g.genRows > 0 ? ms(g.genLatency / g.genRows) : '—', num(g.reasoning), g.input > 0 ? pct(100 * g.cache / g.input) : '—', g.costKnown ? money(g.cost) : '—'];
+      });
+    } else {
+      rows = r.arr.map(function (m) { return modelRow(m || {}); });
+    }
+    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Avg latency','Reasoning','Cache hit','Cost'], rows, 2));
   }
   function renderIssues(data) {
     clear(issuesWrap);
@@ -232,6 +267,11 @@
       b.setAttribute('aria-pressed', grouping === 'combined' ? 'true' : 'false');
       b.title = grouping === 'combined' ? 'One row per provider. Click for separate rows.' : 'Separate rows per window and account. Click to combine by provider.';
     });
+    if (modelGroupButton) {
+      modelGroupButton.textContent = modelGrouping === 'combined' ? 'Combined' : 'Separate';
+      modelGroupButton.setAttribute('aria-pressed', modelGrouping === 'combined' ? 'true' : 'false');
+      modelGroupButton.title = modelGrouping === 'combined' ? 'OpenAI-compatible providers combined per model. Click for separate rows.' : 'Separate rows per provider. Click to combine OpenAI-compatible providers.';
+    }
   }
   function toggleGrouping() {
     grouping = grouping === 'combined' ? 'separate' : 'combined';
@@ -239,7 +279,14 @@
     renderGrouping();
     if (lastData) { renderAccounts(lastData); }
   }
+  function toggleModelGrouping() {
+    modelGrouping = modelGrouping === 'combined' ? 'separate' : 'combined';
+    try { localStorage.setItem(MODEL_GROUP_KEY, modelGrouping); } catch (e) {}
+    renderGrouping();
+    if (lastData) { renderModels(lastData); }
+  }
   groupButtons.forEach(function (b) { b.addEventListener('click', toggleGrouping); });
+  if (modelGroupButton) modelGroupButton.addEventListener('click', toggleModelGrouping);
   renderGrouping();
   function lock() {
     key = ''; input.value = ''; login.hidden = false; unlockBtn.disabled = false;

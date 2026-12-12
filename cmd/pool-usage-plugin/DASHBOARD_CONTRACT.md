@@ -8,7 +8,7 @@ Response JSON:
   "windows": [...],   // existing /quota contract, unchanged
   "summary": { "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null },
   "accounts": [ { "provider": "...", "account": "8-hex-digest|Unattributed", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null } ],
-  "models": [ { "model": "...", "provider": "...", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "cache_creation_tokens": N, "reasoning_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null, "avg_ttft_ms": N|null, "avg_latency_ms": N|null, "output_tok_s": N|null, "total_tok_s": N|null, "gen_latency_ms": N, "ttft_rows": N, "cost": N|null, "cost_known": bool } ],
+  "models": [ { "model": "...", "provider": "...", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "cache_creation_tokens": N, "reasoning_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null, "avg_ttft_ms": N|null, "avg_latency_ms": N|null, "output_tok_s": N|null, "gen_latency_ms": N, "gen_output_tokens": N, "gen_rows": N, "ttft_ms_sum": N, "ttft_rows": N, "cost": N|null, "cost_known": bool } ],
   "endpoints": [ { "endpoint": "...", "status": "..." } ],
   "issues": [ { "severity": "warn|bad", "message": "..." } ],
   "period": "1d",

@@ -76,8 +76,10 @@ type dashboardModel struct {
 	AvgTTFTMS     *float64 `json:"avg_ttft_ms"`
 	AvgLatencyMS  *float64 `json:"avg_latency_ms"`
 	OutputTPS     *float64 `json:"output_tok_s"`
-	TotalTPS      *float64 `json:"total_tok_s"`
 	GenLatencyMS  int64    `json:"gen_latency_ms"`
+	GenOutput     int64    `json:"gen_output_tokens"`
+	GenRows       int64    `json:"gen_rows"`
+	TTFTMSUM      int64    `json:"ttft_ms_sum"`
 	TTFTRows      int64    `json:"ttft_rows"`
 	Cost          *float64 `json:"cost"`
 	CostKnown     bool     `json:"cost_known"`
@@ -351,7 +353,6 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
   coalesce(sum(cache_creation_tokens),0),coalesce(sum(reasoning_tokens),0),
   coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN latency_ms END),0),
   coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN output_tokens END),0),
-  coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN total_tokens END),0),
   sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN 1 ELSE 0 END),
   coalesce(sum(CASE WHEN ttft_ms IS NOT NULL AND ttft_ms>0 AND latency_ms>ttft_ms THEN ttft_ms END),0),
   sum(CASE WHEN ttft_ms IS NOT NULL AND ttft_ms>0 AND latency_ms>ttft_ms THEN 1 ELSE 0 END)
@@ -364,12 +365,21 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 	var ttftSum float64
 	for rows.Next() {
 		var m dashboardModel
-		var genLatency, genOutput, genTokens, genRows, ttftTotal, ttftRows sql.NullInt64
-		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &genLatency, &genOutput, &genTokens, &genRows, &ttftTotal, &ttftRows); err != nil {
+		var genLatency, genOutput, genRows, ttftTotal, ttftRows sql.NullInt64
+		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &genLatency, &genOutput, &genRows, &ttftTotal, &ttftRows); err != nil {
 			return err
 		}
+		// The gen_* sums and ttft_ms_sum are exposed so the dashboard can
+		// re-aggregate exactly (token-weighted) when combining rows
+		// client-side; per-row averaged rates cannot be averaged again.
 		if genLatency.Valid {
 			m.GenLatencyMS = genLatency.Int64
+		}
+		if genOutput.Valid {
+			m.GenOutput = genOutput.Int64
+		}
+		if genRows.Valid {
+			m.GenRows = genRows.Int64
 		}
 		if ttftRows.Valid {
 			m.TTFTRows = ttftRows.Int64
@@ -377,6 +387,7 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 		ttftSum = 0
 		if ttftTotal.Valid {
 			ttftSum = float64(ttftTotal.Int64)
+			m.TTFTMSUM = ttftTotal.Int64
 		}
 		if eligible := m.Requests - m.Canceled; eligible > 0 {
 			x := 100 * float64(eligible-m.Failed) / float64(eligible)
@@ -396,10 +407,6 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 			if genOutput.Valid {
 				out := 1000 * float64(genOutput.Int64) / float64(m.GenLatencyMS)
 				m.OutputTPS = &out
-			}
-			if genTokens.Valid {
-				tot := 1000 * float64(genTokens.Int64) / float64(m.GenLatencyMS)
-				m.TotalTPS = &tot
 			}
 		}
 		if p, ok := prices[m.Model]; ok {

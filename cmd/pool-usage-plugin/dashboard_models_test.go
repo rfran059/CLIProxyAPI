@@ -103,12 +103,16 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 		t.Fatalf("avg ttft = %v, want 1000", a.AvgTTFTMS)
 	}
 	// Rates cover only the eligible (successful) row: 500 output tokens
-	// over 2000 ms = 250 tok/s; total 2500 tokens = 1250 tok/s.
+	// over 2000 ms = 250 tok/s. The gen_* sums are the exact inputs the
+	// dashboard needs to re-aggregate when combining providers.
 	if a.OutputTPS == nil || *a.OutputTPS != 250 {
 		t.Fatalf("output tok/s = %v, want 250", a.OutputTPS)
 	}
-	if a.TotalTPS == nil || *a.TotalTPS != 1250 {
-		t.Fatalf("total tok/s = %v, want 1250", a.TotalTPS)
+	if a.GenOutput != 500 || a.GenRows != 1 || a.GenLatencyMS != 2000 {
+		t.Fatalf("gen sums = out %d rows %d latency %d, want 500/1/2000", a.GenOutput, a.GenRows, a.GenLatencyMS)
+	}
+	if a.TTFTMSUM != 2000 || a.TTFTRows != 2 {
+		t.Fatalf("ttft sum/rows = %d/%d, want 2000/2 (both rows reported, incl. the failed one)", a.TTFTMSUM, a.TTFTRows)
 	}
 	if a.AvgLatencyMS == nil || *a.AvgLatencyMS != 2000 {
 		t.Fatalf("avg latency = %v, want 2000 (eligible rows only)", a.AvgLatencyMS)
@@ -128,8 +132,8 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	if b.Model != "model-b" || b.Cost != nil || b.CostKnown {
 		t.Fatalf("model-b cost must be null/unknown, got %+v", b)
 	}
-	if b.TotalTPS == nil || *b.TotalTPS != 300 {
-		t.Fatalf("model-b total tok/s = %v, want 300", b.TotalTPS)
+	if b.GenOutput != 100 || b.GenRows != 1 || b.GenLatencyMS != 2000 {
+		t.Fatalf("model-b gen sums = out %d rows %d latency %d, want 100/1/2000", b.GenOutput, b.GenRows, b.GenLatencyMS)
 	}
 }
 
