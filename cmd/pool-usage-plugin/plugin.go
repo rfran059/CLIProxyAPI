@@ -231,7 +231,7 @@ func pluginRegistration() registration {
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
 			Name:             "pool-usage",
-			Version:          "0.2.10",
+			Version:          "0.2.11",
 			Author:           "local",
 			GitHubRepository: "local/unpublished",
 			ConfigFields: []pluginapi.ConfigField{{

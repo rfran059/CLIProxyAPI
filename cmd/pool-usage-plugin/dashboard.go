@@ -74,11 +74,9 @@ type dashboardModel struct {
 	Success       *float64 `json:"success_rate"`
 	CacheShare    *float64 `json:"cache_hit_rate"`
 	AvgTTFTMS     *float64 `json:"avg_ttft_ms"`
-	AvgLatencyMS  *float64 `json:"avg_latency_ms"`
 	OutputTPS     *float64 `json:"output_tok_s"`
 	GenLatencyMS  int64    `json:"gen_latency_ms"`
 	GenOutput     int64    `json:"gen_output_tokens"`
-	GenRows       int64    `json:"gen_rows"`
 	TTFTMSUM      int64    `json:"ttft_ms_sum"`
 	TTFTRows      int64    `json:"ttft_rows"`
 	Cost          *float64 `json:"cost"`
@@ -370,7 +368,6 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
   coalesce(sum(cache_creation_tokens),0),coalesce(sum(reasoning_tokens),0),
   coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN latency_ms END),0),
   coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN output_tokens END),0),
-  sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN 1 ELSE 0 END),
   coalesce(sum(CASE WHEN ttft_ms IS NOT NULL AND ttft_ms>0 AND latency_ms>ttft_ms THEN ttft_ms END),0),
   sum(CASE WHEN ttft_ms IS NOT NULL AND ttft_ms>0 AND latency_ms>ttft_ms THEN 1 ELSE 0 END)
   FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND coalesce(model,'')<>''
@@ -382,21 +379,15 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 	var ttftSum float64
 	for rows.Next() {
 		var m dashboardModel
-		var genLatency, genOutput, genRows, ttftTotal, ttftRows sql.NullInt64
-		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &genLatency, &genOutput, &genRows, &ttftTotal, &ttftRows); err != nil {
+		var genLatency, genOutput, ttftTotal, ttftRows sql.NullInt64
+		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &genLatency, &genOutput, &ttftTotal, &ttftRows); err != nil {
 			return err
 		}
-		// The gen_* sums and ttft_ms_sum are exposed so the dashboard can
-		// re-aggregate exactly (token-weighted) when combining rows
-		// client-side; per-row averaged rates cannot be averaged again.
 		if genLatency.Valid {
 			m.GenLatencyMS = genLatency.Int64
 		}
 		if genOutput.Valid {
 			m.GenOutput = genOutput.Int64
-		}
-		if genRows.Valid {
-			m.GenRows = genRows.Int64
 		}
 		if ttftRows.Valid {
 			m.TTFTRows = ttftRows.Int64
@@ -418,13 +409,9 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 			x := ttftSum / float64(m.TTFTRows)
 			m.AvgTTFTMS = &x
 		}
-		if genRows.Valid && genRows.Int64 > 0 && m.GenLatencyMS > 0 {
-			x := float64(m.GenLatencyMS) / float64(genRows.Int64)
-			m.AvgLatencyMS = &x
-			if genOutput.Valid {
-				out := 1000 * float64(genOutput.Int64) / float64(m.GenLatencyMS)
-				m.OutputTPS = &out
-			}
+		if m.GenLatencyMS > 0 && genOutput.Valid {
+			out := 1000 * float64(genOutput.Int64) / float64(m.GenLatencyMS)
+			m.OutputTPS = &out
 		}
 		if p, ok := dashboardPriceFor(prices, m.Model); ok {
 			// Input tokens include cache-read tokens in this schema, so

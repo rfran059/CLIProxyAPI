@@ -108,14 +108,11 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	if a.OutputTPS == nil || *a.OutputTPS != 250 {
 		t.Fatalf("output tok/s = %v, want 250", a.OutputTPS)
 	}
-	if a.GenOutput != 500 || a.GenRows != 1 || a.GenLatencyMS != 2000 {
-		t.Fatalf("gen sums = out %d rows %d latency %d, want 500/1/2000", a.GenOutput, a.GenRows, a.GenLatencyMS)
+	if a.GenOutput != 500 || a.GenLatencyMS != 2000 {
+		t.Fatalf("gen sums = out %d latency %d, want 500/2000", a.GenOutput, a.GenLatencyMS)
 	}
 	if a.TTFTMSUM != 2000 || a.TTFTRows != 2 {
 		t.Fatalf("ttft sum/rows = %d/%d, want 2000/2 (both rows reported, incl. the failed one)", a.TTFTMSUM, a.TTFTRows)
-	}
-	if a.AvgLatencyMS == nil || *a.AvgLatencyMS != 2000 {
-		t.Fatalf("avg latency = %v, want 2000 (eligible rows only)", a.AvgLatencyMS)
 	}
 	if a.GenLatencyMS != 2000 {
 		t.Fatalf("gen latency = %d, want 2000 (eligible rows only)", a.GenLatencyMS)
@@ -132,8 +129,8 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	if b.Model != "model-b" || b.Cost != nil || b.CostKnown {
 		t.Fatalf("model-b cost must be null/unknown, got %+v", b)
 	}
-	if b.GenOutput != 100 || b.GenRows != 1 || b.GenLatencyMS != 2000 {
-		t.Fatalf("model-b gen sums = out %d rows %d latency %d, want 100/1/2000", b.GenOutput, b.GenRows, b.GenLatencyMS)
+	if b.GenOutput != 100 || b.GenLatencyMS != 2000 {
+		t.Fatalf("model-b gen sums = out %d latency %d, want 100/2000", b.GenOutput, b.GenLatencyMS)
 	}
 }
 

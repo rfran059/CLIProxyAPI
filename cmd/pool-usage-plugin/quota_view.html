@@ -204,7 +204,7 @@
     if (!r) { modelsWrap.appendChild(el('div', { class: 'empty', text: 'No per-model breakdown in response.' })); return; }
     function modelRow(m) {
       var uncached = typeof m.input_tokens === 'number' && typeof m.cache_read_tokens === 'number' ? Math.max(0, m.input_tokens - m.cache_read_tokens) : m.input_tokens;
-      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(uncached), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), ms(m.avg_latency_ms), num(m.reasoning_tokens), m.cost_known ? money(m.cost) : '—'];
+      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(uncached), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), num(m.reasoning_tokens), m.cost_known ? money(m.cost) : '—'];
     }
     var rows;
     if (modelGrouping === 'combined') {
@@ -216,7 +216,7 @@
       r.arr.forEach(function (m) {
         m = m || {}; var raw = m.provider || 'Unknown'; var p = /^openai-compat/i.test(raw) ? 'openai-compatible' : raw;
         var k = (m.model || 'Unknown') + '|' + p;
-        if (!groups[k]) { groups[k] = { model: m.model || 'Unknown', provider: p, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, reasoning: 0, genLatency: 0, genOutput: 0, genRows: 0, ttftSum: 0, ttftRows: 0, cost: 0, costKnown: true }; order.push(k); }
+        if (!groups[k]) { groups[k] = { model: m.model || 'Unknown', provider: p, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, reasoning: 0, genLatency: 0, genOutput: 0, ttftSum: 0, ttftRows: 0, cost: 0, costKnown: true }; order.push(k); }
         var g = groups[k];
         ['requests', 'failed', 'canceled'].forEach(function (f) { if (typeof m[f] === 'number') g[f] += m[f]; });
         if (typeof m.total_tokens === 'number') g.tokens += m.total_tokens;
@@ -226,19 +226,18 @@
         if (typeof m.reasoning_tokens === 'number') g.reasoning += m.reasoning_tokens;
         if (typeof m.gen_latency_ms === 'number') g.genLatency += m.gen_latency_ms;
         if (typeof m.gen_output_tokens === 'number') g.genOutput += m.gen_output_tokens;
-        if (typeof m.gen_rows === 'number') g.genRows += m.gen_rows;
         if (typeof m.ttft_ms_sum === 'number') g.ttftSum += m.ttft_ms_sum;
         if (typeof m.ttft_rows === 'number') g.ttftRows += m.ttft_rows;
         if (m.cost_known && typeof m.cost === 'number') g.cost += m.cost; else g.costKnown = false;
       });
       rows = order.map(function (k) {
         var g = groups[k], eligible = g.requests - g.canceled;
-        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(Math.max(0, g.input - g.cache)), num(g.output), num(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', g.genRows > 0 ? ms(g.genLatency / g.genRows) : '—', num(g.reasoning), g.costKnown ? money(g.cost) : '—'];
+        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(Math.max(0, g.input - g.cache)), num(g.output), num(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', num(g.reasoning), g.costKnown ? money(g.cost) : '—'];
       });
     } else {
       rows = r.arr.map(function (m) { return modelRow(m || {}); });
     }
-    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Avg latency','Reasoning','Cost'], rows, 2));
+    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Reasoning','Cost'], rows, 2));
   }
   function renderIssues(data) {
     clear(issuesWrap);
