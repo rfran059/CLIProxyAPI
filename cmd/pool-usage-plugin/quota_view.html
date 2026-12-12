@@ -19,7 +19,7 @@
   .remember{display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.9rem}
 
   #status{margin:.5rem 0;min-height:1.2em;color:var(--muted);font-size:.8rem} #status.error{color:var(--danger)} #status.ok{color:var(--success)}
-  .title-row{display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap}.title-status{margin:0;min-height:0;display:none}.title-status.show{display:block}#status.inline{display:none}
+  .title-row{display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap}.title-status{margin:0;min-height:0;display:none}.title-status.show{display:block}
 
   .stat{background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:.75rem}
   .stat .label{color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em}
@@ -49,7 +49,7 @@
   .weekly meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}
   .weekly meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}
   .weekly meter[data-level="high"]{--fill:var(--warn)}.weekly meter[data-level="full"]{--fill:#ef4444}
-  .quota-table td.quota-cell{vertical-align:top}.quota-cell .q-row{display:flex;align-items:baseline;gap:.5rem}.quota-cell .q-sub{display:flex;justify-content:space-between;gap:.5rem;margin-top:2px;color:var(--muted);font-size:12px;flex-wrap:nowrap}.quota-cell .q-sub span{white-space:nowrap}.quota-cell .q-sub .q-sep{color:var(--border)}.quota-cell .q-remain{font-size:16px;font-weight:650;color:var(--text);white-space:nowrap}.quota-cell .q-meter{flex:1 1 auto;min-width:0;height:5px;appearance:none;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter[data-level="high"]{--fill:var(--warn)}.quota-cell .q-meter[data-level="full"]{--fill:#ef4444}.quota-cell .q-missing{color:var(--muted)}.pool-reporting{display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:400}
+  .quota-table td.quota-cell{vertical-align:top}.quota-cell .q-row{display:flex;align-items:baseline;gap:.5rem}.quota-cell .q-sub{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:baseline;margin-top:2px;color:var(--muted);font-size:12px}.quota-cell .q-sub span{white-space:nowrap}.quota-cell .q-sub .q-sep{color:transparent}.quota-cell .q-sub .q-seg{display:flex;align-items:baseline;gap:.4rem;min-width:0}.quota-cell .q-sub .q-seg .q-sep{flex:0 0 auto}.quota-cell .q-remain{font-size:16px;font-weight:650;color:var(--text);white-space:nowrap}.quota-cell .q-meter{flex:1 1 auto;min-width:0;height:5px;appearance:none;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter[data-level="high"]{--fill:var(--warn)}.quota-cell .q-meter[data-level="full"]{--fill:#ef4444}.quota-cell .q-missing{color:var(--muted)}.pool-reporting{display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:400}
   .weekly .value{margin-bottom:4px}.weekly .label span{color:var(--muted);font-weight:400}
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
   .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
@@ -75,7 +75,6 @@
     <div class="stat weekly" id="commandcode-weekly"><div class="label">Command Code Usage <span>· Weekly</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Command Code weekly quota used" hidden></meter></div>
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
-  <div id="status-inline" class="inline" role="alert" aria-live="polite"></div>
   <div class="section"><h2>Quota windows</h2><p class="sub">Combined % left per pool window; cooldown accounts have that window exhausted.</p><div id="quotaWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache.</p><div id="accountsWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Model usage</h2><button id="modelsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">One row per model for the selected period, busiest first.</p><div id="modelsWrap"></div></div>
@@ -100,7 +99,6 @@
   var forgetBtn = document.getElementById('forget');
   var rememberCb = document.getElementById('remember');
   var statusEl = document.getElementById('status');
-  var statusInlineEl = document.getElementById('status-inline');
   var summaryEl = document.getElementById('summary');
   var quotaWrap = document.getElementById('quotaWrap');
   var accountsWrap = document.getElementById('accountsWrap');
@@ -117,11 +115,6 @@
     var msg = text || '';
     statusEl.textContent = msg;
     statusEl.className = 'title-status' + (msg ? ' show' : '') + (kind ? ' ' + kind : '');
-    if (statusInlineEl) {
-      statusInlineEl.textContent = msg;
-      statusInlineEl.className = kind ? kind : '';
-      statusInlineEl.style.display = msg ? '' : 'none';
-    }
   }
   function el(tag, attrs, children) {
     var node = document.createElement(tag);
@@ -232,8 +225,10 @@
           if (subParts.length) {
             var sub = el('div', { class: 'q-sub' });
             subParts.forEach(function (part, i) {
-              if (i > 0) sub.appendChild(el('span', { class: 'q-sep', text: '|' }));
-              sub.appendChild(el('span', { text: part }));
+              var seg = el('span', { class: 'q-seg' });
+              if (i > 0) seg.appendChild(el('span', { class: 'q-sep', text: '|' }));
+              seg.appendChild(el('span', { text: part }));
+              sub.appendChild(seg);
             });
             td.appendChild(sub);
           }
