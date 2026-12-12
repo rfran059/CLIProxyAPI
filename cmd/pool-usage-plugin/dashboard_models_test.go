@@ -5,8 +5,9 @@ package main
 import (
 	"context"
 	"database/sql"
-	"os"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ func testModelDB(t *testing.T) *sql.DB {
 		id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp_ms INTEGER NOT NULL,
 		latency_ms INTEGER NOT NULL DEFAULT 0, ttft_ms INTEGER,
 		failed INTEGER NOT NULL DEFAULT 0, canceled INTEGER NOT NULL DEFAULT 0,
+		generate INTEGER NOT NULL DEFAULT 1,
 		provider TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
 		input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
 		reasoning_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0,
@@ -65,6 +67,10 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	lat1, ttft1 := int64(2000), int64(500)
 	lat2, ttft2 := int64(6000), int64(1500)
 	// model-a: 2 requests, 1 failed. input 3000 (1000 cached), output 800.
+	// Rates use only eligible generation rows (succeeded, not canceled,
+	// generating, with output and positive latency), matching the
+	// core's usage_rollups_30m tps_* definitions: the failed row below
+	// carries 10 s of latency that must not dilute tok/s or averages.
 	insertEvent(t, db, now-1000, "model-a", "codex", &lat1, &ttft1, 2000, 500, 800, 0, 100, 0, 0)
 	insertEvent(t, db, now-500, "model-a", "codex", &lat2, &ttft2, 1000, 300, 200, 50, 0, 1, 0)
 	// model-b: no configured price -> cost must stay null.
@@ -96,12 +102,19 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	if a.AvgTTFTMS == nil || *a.AvgTTFTMS != 1000 {
 		t.Fatalf("avg ttft = %v, want 1000", a.AvgTTFTMS)
 	}
-	if a.AvgLatencyMS == nil || *a.AvgLatencyMS != 4000 {
-		t.Fatalf("avg latency = %v, want 4000", a.AvgLatencyMS)
+	// Rates cover only the eligible (successful) row: 500 output tokens
+	// over 2000 ms = 250 tok/s; total 2500 tokens = 1250 tok/s.
+	if a.OutputTPS == nil || *a.OutputTPS != 250 {
+		t.Fatalf("output tok/s = %v, want 250", a.OutputTPS)
 	}
-	// 800 output tokens over 8000 ms = 100 tok/s.
-	if a.OutputTPS == nil || *a.OutputTPS != 100 {
-		t.Fatalf("output tok/s = %v, want 100", a.OutputTPS)
+	if a.TotalTPS == nil || *a.TotalTPS != 1250 {
+		t.Fatalf("total tok/s = %v, want 1250", a.TotalTPS)
+	}
+	if a.AvgLatencyMS == nil || *a.AvgLatencyMS != 2000 {
+		t.Fatalf("avg latency = %v, want 2000 (eligible rows only)", a.AvgLatencyMS)
+	}
+	if a.GenLatencyMS != 2000 {
+		t.Fatalf("gen latency = %d, want 2000 (eligible rows only)", a.GenLatencyMS)
 	}
 	// Cost: uncached input (3000-1000=2000) @ $2/1M = 0.004
 	//     + output 800 @ $4/1M = 0.0032
@@ -115,6 +128,36 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	if b.Model != "model-b" || b.Cost != nil || b.CostKnown {
 		t.Fatalf("model-b cost must be null/unknown, got %+v", b)
 	}
+	if b.TotalTPS == nil || *b.TotalTPS != 300 {
+		t.Fatalf("model-b total tok/s = %v, want 300", b.TotalTPS)
+	}
+}
+
+func TestDashboardReadModelsCostGating(t *testing.T) {
+	db := testModelDB(t)
+	now := time.Now().UnixMilli()
+	lat, ttft := int64(1000), int64(200)
+	// model-c: price row exists but nothing flagged configured, even
+	// though rates are positive — cost must stay null, never billed.
+	insertEvent(t, db, now-1000, "model-c", "codex", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
+	// model-d: prompt/completion configured, cache-read used but not
+	// configured — partial pricing must also stay null.
+	insertEvent(t, db, now-1000, "model-d", "codex", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
+	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-c', 2, 4, 1, 1, 0, 0, 0, 0), ('model-d', 2, 4, 0, 0, 1, 1, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	d := &dashboardData{Models: []dashboardModel{}}
+	if err := dashboardReadModels(context.Background(), db, now-60_000, now, d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Models) != 2 {
+		t.Fatalf("models = %d, want 2: %+v", len(d.Models), d.Models)
+	}
+	for _, m := range d.Models {
+		if m.Cost != nil || m.CostKnown {
+			t.Fatalf("%s cost must be null/unknown, got cost=%v known=%v", m.Model, m.Cost, m.CostKnown)
+		}
+	}
 }
 
 func TestDashboardReadModelsEmptyPeriod(t *testing.T) {
@@ -127,7 +170,12 @@ func TestDashboardReadModelsEmptyPeriod(t *testing.T) {
 	if len(d.Models) != 0 {
 		t.Fatalf("models = %+v, want empty", d.Models)
 	}
-	if _, err := os.Stat(filepath.Join(t.TempDir(), "noop")); err != nil && !os.IsNotExist(err) {
+	// The JSON contract is "models":[] — never null — even with no rows.
+	raw, err := json.Marshal(d)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"models":[]`) {
+		t.Fatalf("models must marshal as [], got %s", raw)
 	}
 }

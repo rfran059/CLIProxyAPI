@@ -1,22 +1,22 @@
 # Dashboard contract (pool-usage plugin)
 
 Management route: `/v0/management/plugins/pool-usage/dashboard` (GET, management auth).
+Query: `?period=5h|1d|1w|1mo` (default `1d`).
 
 Response JSON:
 {
   "windows": [...],   // existing /quota contract, unchanged
-  "usage": {
-    "5h":  { "requests": N, "total_tokens": N, "failed": N },
-    "24h": { ... },
-    "7d":  { ... }
-  },
+  "summary": { "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null },
+  "accounts": [ { "provider": "...", "account": "8-hex-digest|Unattributed", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null } ],
+  "models": [ { "model": "...", "provider": "...", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "cache_creation_tokens": N, "reasoning_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null, "avg_ttft_ms": N|null, "avg_latency_ms": N|null, "output_tok_s": N|null, "total_tok_s": N|null, "gen_latency_ms": N, "ttft_rows": N, "cost": N|null, "cost_known": bool } ],
   "endpoints": [ { "endpoint": "...", "status": "..." } ],
-  "accounts": [ { "auth_index": "...", "requests": N, "total_tokens": N } ],
-  "issues": [ "..." ]
+  "issues": [ { "severity": "warn|bad", "message": "..." } ],
+  "period": "1d",
+  "history_start": "...", "history_latest": "..."
 }
 
 Rules:
-- Read-only. No keys/prompts/raw bodies.
-- Management auth via core management API route registration (not client credential).
-- SQLite usage.db read-only; path inferred relative to config or explicit setting.
-- /quota unchanged.
+- Read-only sqlite (usage.db); /quota unchanged.
+- `models` is always an array (empty when the period has no usage or the per-model read degraded). Token sums cover all rows; rates (tok/s, avg latency, avg TTFT) cover eligible generation rows only, matching the core's usage_rollups_30m tps_* definitions.
+- `cost` is computed only from `model_prices` rows flagged `*_configured`, and only when every used component is priced; otherwise `cost: null` and `cost_known: false`.
+- A per-model read failure degrades to an empty `models` plus a warning issue; account/summary data is unaffected.

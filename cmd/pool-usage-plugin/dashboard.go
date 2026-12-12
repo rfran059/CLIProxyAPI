@@ -271,8 +271,12 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		return err
 	}
 	rows.Close()
+	// The by-model table is a newer, optional view: a failure here
+	// (e.g. an older usage.db without model_prices) must degrade to an
+	// empty table plus a warning, never blank the account/summary data.
 	if err := dashboardReadModels(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
-		return err
+		d.Models = []dashboardModel{}
+		d.Issues = append(d.Issues, dashboardIssue{"warn", "Per-model usage is unavailable for this range. Account totals are unaffected."})
 	}
 	total.calculate()
 	d.Summary = &total
@@ -294,37 +298,43 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 }
 
 // dashboardReadModels aggregates usage_events by model (and provider)
-// for the requested period and derives rates/cost per model. Rates use
-// summed columns (never per-request averages): output tok/s is output
-// tokens over total generation latency, total tok/s likewise, avg TTFT
-// and avg latency are over rows that reported them. Cost comes only
-// from model_prices rows flagged configured; unknowns stay null.
+// for the requested period and derives rates/cost per model. Rates
+// follow the core's own usage definitions (see the usage_rollups_30m
+// tps_* columns): generation rates and averages use only eligible
+// rows — succeeded, not canceled, generating rows with output tokens
+// and positive latency; TTFT additionally requires a reported TTFT
+// below latency. Cost is charged only from model_prices rows flagged
+// configured, and only when every component with nonzero usage in
+// this period has a configured price; otherwise cost stays null.
 func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
 	prices := map[string]struct {
 		prompt, completion, cacheRead, cacheCreation         float64
 		promptOK, completionOK, cacheReadOK, cacheCreationOK bool
-		promptPresent, completionPresent                     bool
 	}{}
+	// A missing model_prices table (older EasyCPA) just means no cost
+	// data; anything else is surfaced by the caller as a degraded
+	// per-model table, not a failed dashboard.
 	prows, err := db.QueryContext(ctx, `SELECT model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured FROM model_prices`)
 	if err != nil {
-		if !strings.Contains(err.Error(), "no such table") {
+		if strings.Contains(err.Error(), "no such table") {
+			prows = nil
+		} else {
 			return err
 		}
-	} else {
+	}
+	if prows != nil {
 		defer prows.Close()
 		for prows.Next() {
 			var model string
 			var p struct {
 				prompt, completion, cacheRead, cacheCreation         float64
 				promptOK, completionOK, cacheReadOK, cacheCreationOK bool
-				promptPresent, completionPresent                     bool
 			}
 			var promptCfg, completionCfg, cacheReadCfg, cacheCreationCfg int
 			if err := prows.Scan(&model, &p.prompt, &p.completion, &p.cacheRead, &p.cacheCreation, &promptCfg, &completionCfg, &cacheReadCfg, &cacheCreationCfg); err != nil {
 				return err
 			}
 			p.promptOK, p.completionOK, p.cacheReadOK, p.cacheCreationOK = promptCfg != 0, completionCfg != 0, cacheReadCfg != 0, cacheCreationCfg != 0
-			p.promptPresent, p.completionPresent = p.prompt > 0, p.completion > 0
 			if model != "" {
 				prices[model] = p
 			}
@@ -339,7 +349,12 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
   sum(CASE WHEN canceled<>0 THEN 1 ELSE 0 END),coalesce(sum(total_tokens),0),
   coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),
   coalesce(sum(cache_creation_tokens),0),coalesce(sum(reasoning_tokens),0),
-  coalesce(sum(latency_ms),0),coalesce(sum(ttft_ms),0),sum(CASE WHEN ttft_ms IS NOT NULL THEN 1 ELSE 0 END)
+  coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN latency_ms END),0),
+  coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN output_tokens END),0),
+  coalesce(sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN total_tokens END),0),
+  sum(CASE WHEN failed=0 AND coalesce(canceled,0)=0 AND generate<>0 AND output_tokens>0 AND latency_ms>0 THEN 1 ELSE 0 END),
+  coalesce(sum(CASE WHEN ttft_ms IS NOT NULL AND ttft_ms>0 AND latency_ms>ttft_ms THEN ttft_ms END),0),
+  sum(CASE WHEN ttft_ms IS NOT NULL AND ttft_ms>0 AND latency_ms>ttft_ms THEN 1 ELSE 0 END)
   FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND coalesce(model,'')<>''
   GROUP BY 1,2 ORDER BY coalesce(sum(total_tokens),0) DESC,1,2 LIMIT 250`, sinceMs, untilMs)
 	if err != nil {
@@ -349,13 +364,13 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 	var ttftSum float64
 	for rows.Next() {
 		var m dashboardModel
-		var latencySum int64
-		var ttftRows sql.NullInt64
-		var ttftTotal sql.NullInt64
-		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &latencySum, &ttftTotal, &ttftRows); err != nil {
+		var genLatency, genOutput, genTokens, genRows, ttftTotal, ttftRows sql.NullInt64
+		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &genLatency, &genOutput, &genTokens, &genRows, &ttftTotal, &ttftRows); err != nil {
 			return err
 		}
-		m.GenLatencyMS = latencySum
+		if genLatency.Valid {
+			m.GenLatencyMS = genLatency.Int64
+		}
 		if ttftRows.Valid {
 			m.TTFTRows = ttftRows.Int64
 		}
@@ -375,46 +390,40 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 			x := ttftSum / float64(m.TTFTRows)
 			m.AvgTTFTMS = &x
 		}
-		if m.Requests > 0 && m.GenLatencyMS > 0 {
-			x := float64(m.GenLatencyMS) / float64(m.Requests)
+		if genRows.Valid && genRows.Int64 > 0 && m.GenLatencyMS > 0 {
+			x := float64(m.GenLatencyMS) / float64(genRows.Int64)
 			m.AvgLatencyMS = &x
-			out := 1000 * float64(m.Output) / float64(m.GenLatencyMS)
-			m.OutputTPS = &out
-			tot := 1000 * float64(m.Tokens) / float64(m.GenLatencyMS)
-			m.TotalTPS = &tot
+			if genOutput.Valid {
+				out := 1000 * float64(genOutput.Int64) / float64(m.GenLatencyMS)
+				m.OutputTPS = &out
+			}
+			if genTokens.Valid {
+				tot := 1000 * float64(genTokens.Int64) / float64(m.GenLatencyMS)
+				m.TotalTPS = &tot
+			}
 		}
 		if p, ok := prices[m.Model]; ok {
 			// Input tokens include cache-read tokens in this schema, so
 			// bill only the non-cached remainder at the prompt rate.
+			// (Claude-parsed rows keep cache read out of input_tokens;
+			// the clamp keeps those from pricing negative, at the cost
+			// of under-billing prompt tokens on such rows.)
 			uncached := float64(m.Input - m.CacheRead)
 			if uncached < 0 {
 				uncached = 0
 			}
-			cost := 0.0
-			known := true
-			switch {
-			case p.promptOK:
-				cost += uncached / 1e6 * p.prompt
-			case p.promptPresent:
-				cost += uncached / 1e6 * p.prompt
-			default:
-				known = false
-			}
-			switch {
-			case p.completionOK:
-				cost += float64(m.Output) / 1e6 * p.completion
-			case p.completionPresent:
-				cost += float64(m.Output) / 1e6 * p.completion
-			default:
-				known = false
-			}
-			if p.cacheReadOK {
-				cost += float64(m.CacheRead) / 1e6 * p.cacheRead
-			}
-			if p.cacheCreationOK {
-				cost += float64(m.CacheCreation) / 1e6 * p.cacheCreation
-			}
+			// A component only needs a configured price when it was
+			// actually used in this period; an unpriced used component
+			// must not be silently billed at $0.
+			known := (uncached == 0 || p.promptOK) &&
+				(m.Output == 0 || p.completionOK) &&
+				(m.CacheRead == 0 || p.cacheReadOK) &&
+				(m.CacheCreation == 0 || p.cacheCreationOK)
 			if known {
+				cost := uncached/1e6*p.prompt +
+					float64(m.Output)/1e6*p.completion +
+					float64(m.CacheRead)/1e6*p.cacheRead +
+					float64(m.CacheCreation)/1e6*p.cacheCreation
 				m.Cost = &cost
 				m.CostKnown = true
 			}
