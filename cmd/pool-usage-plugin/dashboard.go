@@ -52,6 +52,36 @@ type dashboardAccount struct {
 	Account  string `json:"account"`
 	dashboardCount
 }
+
+// dashboardModel aggregates usage per model for the same requested
+// period. Token rates are computed server-side from summed columns so
+// they stay exact regardless of row caps: output tokens/s over total
+// generation latency, and average TTFT over rows that reported one.
+// Cost is derived from the model_prices table (known values only);
+// nil means no configured price, never an invented rate.
+type dashboardModel struct {
+	Model         string   `json:"model"`
+	Provider      string   `json:"provider"`
+	Requests      int64    `json:"requests"`
+	Failed        int64    `json:"failed"`
+	Canceled      int64    `json:"canceled"`
+	Tokens        int64    `json:"total_tokens"`
+	Input         int64    `json:"input_tokens"`
+	Output        int64    `json:"output_tokens"`
+	CacheRead     int64    `json:"cache_read_tokens"`
+	CacheCreation int64    `json:"cache_creation_tokens"`
+	Reasoning     int64    `json:"reasoning_tokens"`
+	Success       *float64 `json:"success_rate"`
+	CacheShare    *float64 `json:"cache_hit_rate"`
+	AvgTTFTMS     *float64 `json:"avg_ttft_ms"`
+	AvgLatencyMS  *float64 `json:"avg_latency_ms"`
+	OutputTPS     *float64 `json:"output_tok_s"`
+	TotalTPS      *float64 `json:"total_tok_s"`
+	GenLatencyMS  int64    `json:"gen_latency_ms"`
+	TTFTRows      int64    `json:"ttft_rows"`
+	Cost          *float64 `json:"cost"`
+	CostKnown     bool     `json:"cost_known"`
+}
 type dashboardEndpoint struct {
 	Endpoint string `json:"endpoint"`
 	Status   string `json:"status"`
@@ -65,6 +95,7 @@ type dashboardData struct {
 	Summary   *dashboardCount     `json:"summary"`
 	Endpoints []dashboardEndpoint `json:"endpoints"`
 	Accounts  []dashboardAccount  `json:"accounts"`
+	Models    []dashboardModel    `json:"models"`
 	Issues    []dashboardIssue    `json:"issues"`
 	Period    string              `json:"period"`
 	First     *time.Time          `json:"history_start"`
@@ -109,13 +140,14 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	if windows == nil {
 		windows = []poolUsageWindow{}
 	}
-	d := dashboardData{Windows: windows, Period: period, Endpoints: dashboardEndpoints(path), Accounts: []dashboardAccount{}, Issues: []dashboardIssue{}}
+	d := dashboardData{Windows: windows, Period: period, Endpoints: dashboardEndpoints(path), Accounts: []dashboardAccount{}, Models: []dashboardModel{}, Issues: []dashboardIssue{}}
 	now := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	if err = dashboardReadHistory(ctx, filepath.Join(filepath.Dir(filepath.Dir(path)), "usage-records", "usage.db"), now, span, &d); err != nil {
 		d.Summary = nil
 		d.Accounts = []dashboardAccount{}
+		d.Models = []dashboardModel{}
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "EasyCPA request history is unavailable. Quota data is unaffected."})
 	}
 	for _, w := range windows {
@@ -239,6 +271,9 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		return err
 	}
 	rows.Close()
+	if err := dashboardReadModels(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
+		return err
+	}
 	total.calculate()
 	d.Summary = &total
 	issues, err := db.QueryContext(ctx, `SELECT failure_status,count(*) FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND failed<>0 AND coalesce(canceled,0)=0 AND failure_status>0 GROUP BY 1 ORDER BY count(*) DESC LIMIT 8`, cutoff.UnixMilli(), now.UnixMilli())
@@ -256,6 +291,137 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		}
 	}
 	return issues.Err()
+}
+
+// dashboardReadModels aggregates usage_events by model (and provider)
+// for the requested period and derives rates/cost per model. Rates use
+// summed columns (never per-request averages): output tok/s is output
+// tokens over total generation latency, total tok/s likewise, avg TTFT
+// and avg latency are over rows that reported them. Cost comes only
+// from model_prices rows flagged configured; unknowns stay null.
+func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
+	prices := map[string]struct {
+		prompt, completion, cacheRead, cacheCreation         float64
+		promptOK, completionOK, cacheReadOK, cacheCreationOK bool
+		promptPresent, completionPresent                     bool
+	}{}
+	prows, err := db.QueryContext(ctx, `SELECT model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured FROM model_prices`)
+	if err != nil {
+		if !strings.Contains(err.Error(), "no such table") {
+			return err
+		}
+	} else {
+		defer prows.Close()
+		for prows.Next() {
+			var model string
+			var p struct {
+				prompt, completion, cacheRead, cacheCreation         float64
+				promptOK, completionOK, cacheReadOK, cacheCreationOK bool
+				promptPresent, completionPresent                     bool
+			}
+			var promptCfg, completionCfg, cacheReadCfg, cacheCreationCfg int
+			if err := prows.Scan(&model, &p.prompt, &p.completion, &p.cacheRead, &p.cacheCreation, &promptCfg, &completionCfg, &cacheReadCfg, &cacheCreationCfg); err != nil {
+				return err
+			}
+			p.promptOK, p.completionOK, p.cacheReadOK, p.cacheCreationOK = promptCfg != 0, completionCfg != 0, cacheReadCfg != 0, cacheCreationCfg != 0
+			p.promptPresent, p.completionPresent = p.prompt > 0, p.completion > 0
+			if model != "" {
+				prices[model] = p
+			}
+		}
+		if err := prows.Err(); err != nil {
+			return err
+		}
+		prows.Close()
+	}
+	rows, err := db.QueryContext(ctx, `SELECT coalesce(model,''),coalesce(provider,''),count(*),
+  sum(CASE WHEN failed<>0 AND coalesce(canceled,0)=0 THEN 1 ELSE 0 END),
+  sum(CASE WHEN canceled<>0 THEN 1 ELSE 0 END),coalesce(sum(total_tokens),0),
+  coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),
+  coalesce(sum(cache_creation_tokens),0),coalesce(sum(reasoning_tokens),0),
+  coalesce(sum(latency_ms),0),coalesce(sum(ttft_ms),0),sum(CASE WHEN ttft_ms IS NOT NULL THEN 1 ELSE 0 END)
+  FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND coalesce(model,'')<>''
+  GROUP BY 1,2 ORDER BY coalesce(sum(total_tokens),0) DESC,1,2 LIMIT 250`, sinceMs, untilMs)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ttftSum float64
+	for rows.Next() {
+		var m dashboardModel
+		var latencySum int64
+		var ttftRows sql.NullInt64
+		var ttftTotal sql.NullInt64
+		if err := rows.Scan(&m.Model, &m.Provider, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.CacheRead, &m.CacheCreation, &m.Reasoning, &latencySum, &ttftTotal, &ttftRows); err != nil {
+			return err
+		}
+		m.GenLatencyMS = latencySum
+		if ttftRows.Valid {
+			m.TTFTRows = ttftRows.Int64
+		}
+		ttftSum = 0
+		if ttftTotal.Valid {
+			ttftSum = float64(ttftTotal.Int64)
+		}
+		if eligible := m.Requests - m.Canceled; eligible > 0 {
+			x := 100 * float64(eligible-m.Failed) / float64(eligible)
+			m.Success = &x
+		}
+		if m.Input > 0 {
+			x := 100 * float64(m.CacheRead) / float64(m.Input)
+			m.CacheShare = &x
+		}
+		if m.TTFTRows > 0 {
+			x := ttftSum / float64(m.TTFTRows)
+			m.AvgTTFTMS = &x
+		}
+		if m.Requests > 0 && m.GenLatencyMS > 0 {
+			x := float64(m.GenLatencyMS) / float64(m.Requests)
+			m.AvgLatencyMS = &x
+			out := 1000 * float64(m.Output) / float64(m.GenLatencyMS)
+			m.OutputTPS = &out
+			tot := 1000 * float64(m.Tokens) / float64(m.GenLatencyMS)
+			m.TotalTPS = &tot
+		}
+		if p, ok := prices[m.Model]; ok {
+			// Input tokens include cache-read tokens in this schema, so
+			// bill only the non-cached remainder at the prompt rate.
+			uncached := float64(m.Input - m.CacheRead)
+			if uncached < 0 {
+				uncached = 0
+			}
+			cost := 0.0
+			known := true
+			switch {
+			case p.promptOK:
+				cost += uncached / 1e6 * p.prompt
+			case p.promptPresent:
+				cost += uncached / 1e6 * p.prompt
+			default:
+				known = false
+			}
+			switch {
+			case p.completionOK:
+				cost += float64(m.Output) / 1e6 * p.completion
+			case p.completionPresent:
+				cost += float64(m.Output) / 1e6 * p.completion
+			default:
+				known = false
+			}
+			if p.cacheReadOK {
+				cost += float64(m.CacheRead) / 1e6 * p.cacheRead
+			}
+			if p.cacheCreationOK {
+				cost += float64(m.CacheCreation) / 1e6 * p.cacheCreation
+			}
+			if known {
+				m.Cost = &cost
+				m.CostKnown = true
+			}
+		}
+		d.Models = append(d.Models, m)
+	}
+	return rows.Err()
 }
 
 func failureHint(code int) string {
