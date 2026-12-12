@@ -299,6 +299,29 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	return issues.Err()
 }
 
+// dashboardPrice is one model_prices row: per-1M rates plus which of
+// them are configured. A configured 0 (free tier) is a real price.
+type dashboardPrice struct {
+	prompt, completion, cacheRead, cacheCreation         float64
+	promptOK, completionOK, cacheReadOK, cacheCreationOK bool
+}
+
+// dashboardPriceFor resolves a price row for a usage model id.
+// Exact match first; otherwise the base id with a :free/:beta-style
+// suffix stripped (catalogs key free variants by base id, while
+// usage rows carry the suffixed id). Nothing else is guessed.
+func dashboardPriceFor(prices map[string]dashboardPrice, model string) (dashboardPrice, bool) {
+	if p, ok := prices[model]; ok {
+		return p, true
+	}
+	if i := strings.Index(model, ":"); i > 0 {
+		if p, ok := prices[model[:i]]; ok {
+			return p, true
+		}
+	}
+	return dashboardPrice{}, false
+}
+
 // dashboardReadModels aggregates usage_events by model (and provider)
 // for the requested period and derives rates/cost per model. Rates
 // follow the core's own usage definitions (see the usage_rollups_30m
@@ -309,10 +332,7 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 // configured, and only when every component with nonzero usage in
 // this period has a configured price; otherwise cost stays null.
 func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
-	prices := map[string]struct {
-		prompt, completion, cacheRead, cacheCreation         float64
-		promptOK, completionOK, cacheReadOK, cacheCreationOK bool
-	}{}
+	prices := map[string]dashboardPrice{}
 	// A missing model_prices table (older EasyCPA) just means no cost
 	// data; anything else is surfaced by the caller as a degraded
 	// per-model table, not a failed dashboard.
@@ -328,10 +348,7 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 		defer prows.Close()
 		for prows.Next() {
 			var model string
-			var p struct {
-				prompt, completion, cacheRead, cacheCreation         float64
-				promptOK, completionOK, cacheReadOK, cacheCreationOK bool
-			}
+			var p dashboardPrice
 			var promptCfg, completionCfg, cacheReadCfg, cacheCreationCfg int
 			if err := prows.Scan(&model, &p.prompt, &p.completion, &p.cacheRead, &p.cacheCreation, &promptCfg, &completionCfg, &cacheReadCfg, &cacheCreationCfg); err != nil {
 				return err
@@ -409,7 +426,7 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 				m.OutputTPS = &out
 			}
 		}
-		if p, ok := prices[m.Model]; ok {
+		if p, ok := dashboardPriceFor(prices, m.Model); ok {
 			// Input tokens include cache-read tokens in this schema, so
 			// bill only the non-cached remainder at the prompt rate.
 			// (Claude-parsed rows keep cache read out of input_tokens;
@@ -421,7 +438,8 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 			}
 			// A component only needs a configured price when it was
 			// actually used in this period; an unpriced used component
-			// must not be silently billed at $0.
+			// must not be silently billed at $0. A configured rate of 0
+			// (free tier) still counts as priced.
 			known := (uncached == 0 || p.promptOK) &&
 				(m.Output == 0 || p.completionOK) &&
 				(m.CacheRead == 0 || p.cacheReadOK) &&

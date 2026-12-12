@@ -164,6 +164,29 @@ func TestDashboardReadModelsCostGating(t *testing.T) {
 	}
 }
 
+func TestDashboardReadModelsCostSuffixAndFreeTier(t *testing.T) {
+	db := testModelDB(t)
+	now := time.Now().UnixMilli()
+	lat, ttft := int64(1000), int64(200)
+	// Catalogs key free variants by base id; usage carries :free.
+	// A configured $0 rate is a real price, not "unknown".
+	insertEvent(t, db, now-1000, "vendor/free-model:free", "openai-compatible-ccf1", &lat, &ttft, 2000, 100, 1500, 0, 0, 0, 0)
+	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('vendor/free-model', 0, 0, 0, 0, 1, 1, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	d := &dashboardData{Models: []dashboardModel{}}
+	if err := dashboardReadModels(context.Background(), db, now-60_000, now, d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Models) != 1 {
+		t.Fatalf("models = %d, want 1: %+v", len(d.Models), d.Models)
+	}
+	m := d.Models[0]
+	if m.Cost == nil || *m.Cost != 0 || !m.CostKnown {
+		t.Fatalf("suffix+free cost = %v known=%v, want 0 true", m.Cost, m.CostKnown)
+	}
+}
+
 func TestDashboardReadModelsEmptyPeriod(t *testing.T) {
 	db := testModelDB(t)
 	now := time.Now().UnixMilli()

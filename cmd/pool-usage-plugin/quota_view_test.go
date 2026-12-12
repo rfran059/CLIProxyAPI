@@ -30,8 +30,8 @@ func TestPluginViewRegistration(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatal(err)
 	}
-	if reg.Metadata.Version != "0.2.8" {
-		t.Fatalf("version = %q, want 0.2.8", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.2.9" {
+		t.Fatalf("version = %q, want 0.2.9", reg.Metadata.Version)
 	}
 
 	raw, err = handlePluginMethod(pluginabi.MethodManagementRegister, []byte(`{}`))
@@ -144,7 +144,7 @@ func TestPluginViewShellPublicNoCollect(t *testing.T) {
 		t.Fatal("model grouping control must be placed before the model table")
 	}
 	// Removed columns must not linger in any form.
-	for _, banned := range []string{"Tok/s total", "Gen time", "total_tok_s", "gen_latency_ms)"} {
+	for _, banned := range []string{"Tok/s total", "Gen time", "total_tok_s", "gen_latency_ms)", "'Cache hit'"} {
 		if strings.Contains(body, banned) {
 			t.Fatalf("shell still contains removed model column %q", banned)
 		}

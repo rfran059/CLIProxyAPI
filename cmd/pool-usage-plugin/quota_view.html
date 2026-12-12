@@ -204,7 +204,7 @@
     if (!r) { modelsWrap.appendChild(el('div', { class: 'empty', text: 'No per-model breakdown in response.' })); return; }
     function modelRow(m) {
       var uncached = typeof m.input_tokens === 'number' && typeof m.cache_read_tokens === 'number' ? Math.max(0, m.input_tokens - m.cache_read_tokens) : m.input_tokens;
-      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(uncached), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), ms(m.avg_latency_ms), num(m.reasoning_tokens), pct(m.cache_hit_rate), m.cost_known ? money(m.cost) : '—'];
+      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(uncached), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), ms(m.avg_latency_ms), num(m.reasoning_tokens), m.cost_known ? money(m.cost) : '—'];
     }
     var rows;
     if (modelGrouping === 'combined') {
@@ -233,12 +233,12 @@
       });
       rows = order.map(function (k) {
         var g = groups[k], eligible = g.requests - g.canceled;
-        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(Math.max(0, g.input - g.cache)), num(g.output), num(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', g.genRows > 0 ? ms(g.genLatency / g.genRows) : '—', num(g.reasoning), g.input > 0 ? pct(100 * g.cache / g.input) : '—', g.costKnown ? money(g.cost) : '—'];
+        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(Math.max(0, g.input - g.cache)), num(g.output), num(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', g.genRows > 0 ? ms(g.genLatency / g.genRows) : '—', num(g.reasoning), g.costKnown ? money(g.cost) : '—'];
       });
     } else {
       rows = r.arr.map(function (m) { return modelRow(m || {}); });
     }
-    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Avg latency','Reasoning','Cache hit','Cost'], rows, 2));
+    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Avg latency','Reasoning','Cost'], rows, 2));
   }
   function renderIssues(data) {
     clear(issuesWrap);
