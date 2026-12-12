@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pool Usage Dashboard</title>
+<style>
+  /* EasyCLIProxyAPI v0.3.140 · src/styles/tokens/semantic.css */
+  :root { --bg:#0b0d11;--panel:#141720;--panel-2:#1c212c;--hover:#252b38;--border:#222836;--text:#f8fafc;--muted:#9aa9bf;--accent:#f5f5f5;--on-accent:#0b0d11;--success:#6ee7b7;--danger:#f87171;--warn:#fcd34d;color-scheme:dark; }
+  :root[data-theme="light"] { --bg:#ffffff;--panel:#ffffff;--panel-2:#eff3f0;--hover:#f6f8f6;--border:#e2e8f0;--text:#0f172a;--muted:#475569;--accent:#222222;--on-accent:#ffffff;--success:#2f6b3f;--danger:#9f2d20;--warn:#8b5b21;color-scheme:light; }
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+  .wrap{max-width:1180px;margin:0 auto;padding:1rem} header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
+  h1{font-size:1.25rem;margin:0} .sub{color:var(--muted);font-size:.85rem}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem}
+  .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+  input[type="password"]{flex:1 1 16rem;padding:.45rem .6rem;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);color:var(--text)}
+  button{padding:.45rem .9rem;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);color:var(--text);cursor:pointer;font:inherit}
+  button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)} button:disabled{opacity:.5;cursor:not-allowed}
+  .remember{display:inline-flex;align-items:center;gap:.4rem;color:var(--muted);font-size:.9rem}
+
+  #status{margin:.5rem 0;min-height:1.2em;color:var(--muted);font-size:.8rem} #status.error{color:var(--danger)} #status.ok{color:var(--success)}
+
+  .stat{background:var(--panel-2);border:1px solid var(--border);border-radius:10px;padding:.75rem}
+  .stat .label{color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em}
+  .stat .value{font-size:clamp(.86rem,2.3vw,1.35rem);font-weight:600;margin-top:.25rem;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;margin-top:1rem;font-size:.9rem}
+  th,td{border:1px solid var(--border);padding:.35rem .5rem;text-align:right}
+  th{text-align:left;background:var(--panel-2);position:sticky;top:0}
+  .section{margin-top:1.25rem} .section h2{font-size:1rem;margin:0 0 .5rem}
+  .muted{color:var(--muted)} .empty{padding:1rem;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:10px}
+  .pill{display:inline-block;padding:.15rem .45rem;border-radius:999px;font-size:.75rem;border:1px solid var(--border)}
+  .pill.ok{color:var(--accent);border-color:var(--accent)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--danger);border-color:var(--danger)}
+
+  [hidden]{display:none!important} .section{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem;overflow-x:auto}.section th,.section td{border:0;border-bottom:1px solid var(--border);padding:.65rem .5rem;text-align:left}.section .numeric{text-align:right;font-variant-numeric:tabular-nums}.section li+li{margin-top:.45rem}.section .pill{margin-right:.55rem}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .metrics{--tile:72px;display:grid;grid-template-columns:var(--tile) repeat(4,minmax(0,1fr)) var(--tile);align-items:stretch;gap:8px;margin:12px 0 4px}.metrics .stat{height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}
+  @media(max-width:650px){.metrics{--tile:54px;grid-template-columns:var(--tile) repeat(2,minmax(0,1fr)) var(--tile)}.metrics .stat:nth-of-type(3){grid-column:2}.metrics .stat:nth-of-type(4){grid-column:3}.metrics .logout{grid-column:4;grid-row:2}.stat .label{letter-spacing:0;font-size:.65rem}}
+  /* EasyCLIProxyAPI v0.3.140 · styles.css, tokens/base.css, usage-page.css, ui-refinements.css */
+  body{font-family:'Inter','Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Noto Sans','Noto Sans SC',sans-serif;font-size:14px;line-height:1.6}
+  h1{font-size:24px;font-weight:600;line-height:1.35}.section h2{font-size:16px;font-weight:600;line-height:1.35}
+  .sub,#status,.pill,.tile .tile-label{font-size:12px}.remember,.period-control select,table{font-size:13px}th{font-weight:600}input[type="password"]{font:inherit}
+  .stat .label{font-size:12px;font-weight:590;letter-spacing:-.01em;line-height:1.25;text-transform:none}.metrics .stat{container-type:inline-size}.stat .value{font-size:clamp(16px,18cqi,28px);font-weight:650;letter-spacing:-.045em;line-height:1.02}
+  .period-control{position:relative}.period-control select{appearance:none;padding-inline:7px 24px}.period-control svg{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);pointer-events:none}
+  @media(max-width:650px){.period-control select{padding-inline:3px 19px;font-size:12px}.period-control svg{inset-inline-end:7px;width:9px}.metrics .stat{height:auto;min-height:var(--tile)}.section th,.section td{padding:.35rem .4rem}}
+  .metrics .weekly{display:flex;flex-direction:column;height:auto;min-height:var(--tile)}.weekly .value{font-size:clamp(16px,16cqi,24px)}
+  @media(max-width:420px){.metrics .weekly .label span{display:block}}
+  .weekly meter{display:block;width:100%;height:5px;margin-top:auto;flex-shrink:0;appearance:none;background:var(--panel-2);border:0;border-radius:99px}
+  .weekly meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}
+  .weekly meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}
+  .weekly meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}
+  .weekly meter[data-level="high"]{--fill:var(--warn)}.weekly meter[data-level="full"]{--fill:#ef4444}
+  .weekly .value{margin-bottom:4px}.weekly .label span{color:var(--muted);font-weight:400}
+  .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
+  .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
+  .view-toggle:hover{color:var(--text)}.view-toggle[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><div><h1>Pool Usage Quota</h1><div class="sub">Quota coverage and request activity across your CPA accounts</div></div></header>
+  <div class="card" id="login">
+    <div class="row">
+      <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Management key" aria-label="Management key">
+      <button id="unlock" type="button" class="primary">Unlock</button>
+
+    </div>
+    <label class="remember"><input id="remember" type="checkbox"> Remember on this device · trusted browsers only</label>
+  </div>
+  <div id="summary" class="metrics" hidden>
+    <label class="tile period-control"><select id="period" aria-label="Usage period"><option value="5h">5 hr</option><option value="1d">24 hr</option><option value="1w">7 d</option><option value="1mo">1 mo</option></select><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></label>
+    <div class="stat"><div class="label">Requests</div><div id="requests" class="value">—</div></div>
+    <div class="stat"><div class="label">Tokens</div><div id="tokens" class="value">—</div></div>
+    <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage <span>· Weekly</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
+    <div class="stat weekly" id="commandcode-weekly"><div class="label">Command Code Usage <span>· Weekly</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Command Code weekly quota used" hidden></meter></div>
+    <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="section"><h2>Quota windows</h2><div id="quotaWrap"></div></div>
+  <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache.</p><div id="accountsWrap"></div></div>
+  <div class="section"><h2>Issues</h2><div id="issuesWrap"></div></div>
+  <div class="section"><h2>Endpoints and routes</h2><div id="endpointWrap"></div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var STORAGE_KEY = 'cpa.pool-usage.management-key';
+  var GROUP_KEY = 'cpa.pool-usage.grouping';
+  var key = '';
+  var period = '5h';
+  var grouping = 'separate';
+  var lastData = null;
+  var input = document.getElementById('key');
+  var unlockBtn = document.getElementById('unlock');
+  var login = document.getElementById('login');
+  var periodControl = document.getElementById('period');
+  var forgetBtn = document.getElementById('forget');
+  var rememberCb = document.getElementById('remember');
+  var statusEl = document.getElementById('status');
+  var summaryEl = document.getElementById('summary');
+  var quotaWrap = document.getElementById('quotaWrap');
+  var accountsWrap = document.getElementById('accountsWrap');
+  var issuesWrap = document.getElementById('issuesWrap');
+  var endpointWrap = document.getElementById('endpointWrap');
+  var groupButtons = [document.getElementById('accountsGroup')];
+  var currentLoad = 0;
+  try { if (localStorage.getItem(GROUP_KEY) === 'combined') grouping = 'combined'; } catch (e) {}
+  function pct(v) { return typeof v === 'number' ? v.toFixed(1) + '%' : '—'; }
+  function setStatus(text, kind) { statusEl.textContent = text || ''; statusEl.className = kind ? kind : ''; }
+  function el(tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') node.className = attrs[k];
+      else if (k === 'text') node.textContent = attrs[k];
+      else node.setAttribute(k, attrs[k]);
+    });
+    if (children) children.forEach(function (c) { if (c) node.appendChild(c); });
+    return node;
+  }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  function num(v) { if (v === null || v === undefined) return '-'; var n = Number(v); return isFinite(n) ? n.toLocaleString() : String(v); }
+  function makeTable(headers, rows, numericStart) {
+    if (!rows || rows.length === 0) return el('div', { class: 'empty', text: 'No data.' });
+    function column(i) { return i >= (numericStart == null ? headers.length : numericStart) ? 'numeric' : ''; }
+    var thead = el('thead', null, [el('tr', null, headers.map(function (h, i) { return el('th', { scope:'col', class:column(i), text: h }); }))]);
+    var tbody = el('tbody');
+    rows.forEach(function (r) { var tr = el('tr'); r.forEach(function (c, i) { tr.appendChild(el('td', { class:column(i), text: String(c) })); }); tbody.appendChild(tr); });
+    return el('table', null, [thead, tbody]);
+  }
+  function renderSummary(data) {
+    data = data || {};
+    document.getElementById('requests').textContent = num(data.requests);
+    document.getElementById('tokens').textContent = num(data.total_tokens);
+  }
+  function renderWeekly(windows, vendor, id) {
+    var card = document.getElementById(id);
+    var value = card.querySelector('.value');
+    var meter = card.querySelector('meter');
+    var w = (Array.isArray(windows) ? windows : []).find(function (row) { return row && row.vendor === vendor && row.window === 'weekly'; });
+    var used = w && w.reported > 0 && w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
+    if (!Number.isFinite(used)) {
+      value.textContent = '—'; card.title = 'Weekly quota not reported'; meter.hidden = true; meter.value = 0; return;
+    }
+    var partial = w.reported < w.accounts;
+    var displayed = used.toFixed(1).replace(/\.0$/, '') + '%';
+    value.textContent = displayed + (partial ? '*' : '');
+    card.title = displayed + ' of weekly quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
+    meter.value = Math.min(100, used);
+    meter.dataset.level = used >= 100 ? 'full' : used >= 80 ? 'high' : 'normal';
+    meter.setAttribute('aria-valuetext', card.title);
+    meter.hidden = false;
+  }
+  function findArray(data, names) {
+    if (!data || typeof data !== 'object') return null;
+    for (var i = 0; i < names.length; i++) { var k = names[i]; if (Array.isArray(data[k])) return { key: k, arr: data[k] }; }
+    for (var key in data) { if (data[key] && typeof data[key] === 'object' && !Array.isArray(data[key])) { var r = findArray(data[key], names); if (r) return r; } }
+    return null;
+  }
+  function renderQuota(data) {
+    clear(quotaWrap);
+    var r = findArray(data, ['windows', 'quota', 'quotas', 'limits']);
+    if (!r) { quotaWrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
+    var rows = r.arr.map(function (w) { w = w || {}; return [w.vendor != null ? w.vendor : '-', w.window != null ? w.window : '-', num(w.used), num(w.capacity), num(w.reported), num(w.accounts), pct(w.tightest_remaining)]; });
+    quotaWrap.appendChild(makeTable(['Vendor','Window','Used','Capacity','Reported','Accounts','Usage remaining'], rows, 2));
+  }
+  function renderAccounts(data) {
+    clear(accountsWrap);
+    var r = findArray(data, ['accounts', 'account_usage', 'per_account', 'requests']);
+    if (!r) { accountsWrap.appendChild(el('div', { class: 'empty', text: 'No account breakdown in response.' })); return; }
+    var rows;
+    if (grouping === 'combined') {
+      var groups = {}, order = [];
+      r.arr.forEach(function (a) {
+        a = a || {}; var raw = a.provider || 'Unknown'; var p = /^openai/i.test(raw) ? 'openai-compatible' : raw;
+        if (!groups[p]) { groups[p] = { provider: p, accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0 }; order.push(p); }
+        var g = groups[p]; g.accounts++;
+        if (typeof a.requests === 'number') g.requests += a.requests;
+        if (typeof a.failed === 'number') g.failed += a.failed;
+        if (typeof a.canceled === 'number') g.canceled += a.canceled;
+        if (typeof a.total_tokens === 'number') g.tokens += a.total_tokens;
+        if (typeof a.input_tokens === 'number') g.input += a.input_tokens;
+        if (typeof a.output_tokens === 'number') g.output += a.output_tokens;
+        if (typeof a.cache_read_tokens === 'number') g.cache += a.cache_read_tokens;
+      });
+      rows = order.map(function (p) {
+        var g = groups[p], eligible = g.requests - g.canceled;
+        return [g.provider, g.accounts + (g.accounts === 1 ? ' account' : ' accounts'), num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(g.input - g.cache), num(g.output), num(g.cache)];
+      });
+    } else {
+      rows = r.arr.map(function (a) { return [a.provider || 'Unknown',a.account,num(a.requests),pct(a.success_rate),num(a.total_tokens),num(typeof a.input_tokens === 'number' && typeof a.cache_read_tokens === 'number' ? a.input_tokens - a.cache_read_tokens : a.input_tokens),num(a.output_tokens),num(a.cache_read_tokens)]; });
+    }
+    accountsWrap.appendChild(makeTable(['Provider','ID','Requests','Success','Tokens','Input','Output','Cache'], rows, 2));
+  }
+  function renderIssues(data) {
+    clear(issuesWrap);
+    var r = findArray(data, ['issues', 'problems', 'errors', 'warnings', 'significant_issues']);
+    if (!r || r.arr.length === 0) { issuesWrap.appendChild(el('div', { class: 'empty', text: 'No issues reported.' })); return; }
+    var list = el('ul');
+    r.arr.forEach(function (it) {
+      var text = (typeof it === 'string') ? it : (it.message || it.detail || JSON.stringify(it));
+      var li = el('li', { text: text });
+      if (it && typeof it === 'object' && it.severity) {
+        var pill = el('span', { class: 'pill ' + (it.severity === 'ok' ? 'ok' : (it.severity === 'warn' ? 'warn' : 'bad')), text: it.severity === 'warn' ? 'warning' : (it.severity === 'bad' ? 'error' : it.severity) });
+        li.insertBefore(pill, li.firstChild);
+      }
+      list.appendChild(li);
+    });
+    issuesWrap.appendChild(list);
+  }
+  function renderAll(data) {
+    lastData = data;
+    renderSummary(data.summary); renderWeekly(data.windows, 'Codex', 'codex-weekly'); renderWeekly(data.windows, 'CommandCode', 'commandcode-weekly'); renderQuota(data); renderAccounts(data); renderIssues(data);
+    clear(endpointWrap); endpointWrap.appendChild(makeTable(['Endpoint or route','Access'],(data.endpoints || []).map(function (x) { return [x.endpoint,x.status]; })));
+  }
+  function renderGrouping() {
+    groupButtons.forEach(function (b) {
+      b.textContent = grouping === 'combined' ? 'Combined' : 'Separate';
+      b.setAttribute('aria-pressed', grouping === 'combined' ? 'true' : 'false');
+      b.title = grouping === 'combined' ? 'One row per provider. Click for separate rows.' : 'Separate rows per window and account. Click to combine by provider.';
+    });
+  }
+  function toggleGrouping() {
+    grouping = grouping === 'combined' ? 'separate' : 'combined';
+    try { localStorage.setItem(GROUP_KEY, grouping); } catch (e) {}
+    renderGrouping();
+    if (lastData) { renderAccounts(lastData); }
+  }
+  groupButtons.forEach(function (b) { b.addEventListener('click', toggleGrouping); });
+  renderGrouping();
+  function lock() {
+    key = ''; input.value = ''; login.hidden = false; unlockBtn.disabled = false;
+    currentLoad++; summaryEl.hidden = true; clear(quotaWrap); clear(accountsWrap); clear(issuesWrap); clear(endpointWrap);
+    setStatus('Locked. Enter the management key to load dashboard again.');
+  }
+  function forget() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) { lock(); setStatus('Key locked. Browser storage could not be cleared.', 'error'); return; } rememberCb.checked = false; lock(); setStatus('Key forgotten.', 'ok'); }
+  function unlock() {
+    var entered = input.value.trim();
+    if (!entered) { setStatus('Enter the management key first.', 'error'); return; }
+    key = entered; input.value = '';
+
+    unlockBtn.disabled = true;
+    load();
+  }
+  function load() {
+    if (!key) { setStatus('Enter the management key first.', 'error'); return; }
+    var seq = ++currentLoad; setStatus('Loading…');
+    var url = '/v0/management/plugins/pool-usage/dashboard?period=' + encodeURIComponent(period);
+    fetch(url, { method: 'GET', headers: { 'Authorization': 'Bearer ' + key }, credentials: 'omit', redirect: 'error', cache: 'no-store' })
+      .then(function (resp) {
+        if (seq !== currentLoad) return null;
+        if (resp.status === 401 || resp.status === 403) { forget(); setStatus('Key rejected or dashboard unavailable. Enter the management key again.', 'error'); return null; }
+        if (!resp.ok) { unlockBtn.disabled = false; setStatus('Dashboard request failed (' + resp.status + ').', 'error'); return null; }
+        return resp.json();
+      })
+      .then(function (data) {
+        if (!data || seq !== currentLoad || !key) return;
+        renderAll(data);
+        login.hidden = true; summaryEl.hidden = false;
+        var freshness = data.history_latest ? ' · history through ' + new Date(data.history_latest).toLocaleString() : '';
+        try { if (rememberCb.checked) localStorage.setItem(STORAGE_KEY,key); else localStorage.removeItem(STORAGE_KEY); }
+        catch (e) { freshness += ' · browser storage unavailable'; }
+        setStatus('Updated just now' + freshness, 'ok');
+      })
+      .catch(function () { if (seq === currentLoad) { unlockBtn.disabled=false; setStatus('Could not reach the dashboard service.', 'error'); } });
+  }
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) { key = saved; rememberCb.checked = true; unlockBtn.disabled = true; load(); }
+  } catch (e) {}
+  unlockBtn.addEventListener('click', unlock);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); unlockBtn.click(); } });
+  forgetBtn.addEventListener('click', forget);
+  periodControl.addEventListener('change', function () { period = periodControl.value; if (key) load(); });
+})();
+</script>
+</body>
+</html>

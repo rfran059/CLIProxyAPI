@@ -1,0 +1,247 @@
+//go:build cgo
+
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
+	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+)
+
+// Failing-first contract for the approved sidebar view (plan
+// 2026-12-10-pool-usage-view.md): a public HTML shell at /view with the
+// menu, the unchanged bearer-only JSON at /quota without a menu.
+
+func TestPluginViewRegistration(t *testing.T) {
+	raw, err := handlePluginMethod(pluginabi.MethodPluginRegister, lifecyclePayload(t, "enabled: true\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err != nil || !env.OK {
+		t.Fatalf("register envelope err=%v ok=%v", err, env.OK)
+	}
+	var reg registration
+	if err := json.Unmarshal(env.Result, &reg); err != nil {
+		t.Fatal(err)
+	}
+	if reg.Metadata.Version != "0.2.6" {
+		t.Fatalf("version = %q, want 0.2.6", reg.Metadata.Version)
+	}
+
+	raw, err = handlePluginMethod(pluginabi.MethodManagementRegister, []byte(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mgmtEnv envelope
+	if err := json.Unmarshal(raw, &mgmtEnv); err != nil || !mgmtEnv.OK {
+		t.Fatalf("management.register err=%v", err)
+	}
+	var mgmtResp managementRegistrationResponse
+	if err := json.Unmarshal(mgmtEnv.Result, &mgmtResp); err != nil {
+		t.Fatal(err)
+	}
+	if len(mgmtResp.Resources) != 2 {
+		t.Fatalf("resources = %+v, want exactly /view and /quota", mgmtResp.Resources)
+	}
+	byPath := map[string]pluginapi.ResourceRoute{}
+	for _, r := range mgmtResp.Resources {
+		byPath[r.Path] = r
+	}
+	view, ok := byPath["/view"]
+	if !ok {
+		t.Fatalf("missing /view resource: %+v", mgmtResp.Resources)
+	}
+	if strings.TrimSpace(view.Menu) == "" {
+		t.Fatal("/view must carry the sidebar menu label")
+	}
+	quota, ok := byPath["/quota"]
+	if !ok {
+		t.Fatalf("missing /quota resource: %+v", mgmtResp.Resources)
+	}
+	if quota.Menu != "" {
+		t.Fatalf("/quota must have no menu, got %q", quota.Menu)
+	}
+}
+
+func pluginViewWire(t *testing.T, req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
+	t.Helper()
+	reqRaw, err := json.Marshal(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := handlePluginMethod(pluginabi.MethodManagementHandle, reqRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env envelope
+	if err := json.Unmarshal(raw, &env); err != nil || !env.OK {
+		t.Fatalf("envelope err=%v ok=%v raw=%s", err, env.OK, raw)
+	}
+	var resp pluginapi.ManagementResponse
+	if err := json.Unmarshal(env.Result, &resp); err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func TestPluginViewShellPublicNoCollect(t *testing.T) {
+	var calls atomic.Int32
+	pluginTestReset(t, pluginTestLoopbackConfig(t), nil, pluginTestCollect([]poolUsageWindow{
+		{Vendor: "Codex", Window: "5h", Used: 10, Capacity: 100, Reported: 1, Accounts: 1, TightestRemaining: 90},
+	}, &calls))
+
+	// No Authorization header: the shell itself is public and must never
+	// carry quota data or run the collector.
+	resp := pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodGet, Path: pluginQuotaViewFullResource})
+	if resp.StatusCode != 200 {
+		t.Fatalf("view status = %d, want 200 (body %s)", resp.StatusCode, resp.Body)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("collector ran for shell: %d calls", calls.Load())
+	}
+	body := string(resp.Body)
+	if !strings.HasPrefix(resp.Headers.Get("Content-Type"), "text/html") {
+		t.Fatalf("content-type = %q", resp.Headers.Get("Content-Type"))
+	}
+	if resp.Headers.Get("Cache-Control") != "no-store" {
+		t.Fatalf("cache-control = %q", resp.Headers.Get("Cache-Control"))
+	}
+	csp := resp.Headers.Get("Content-Security-Policy")
+	for _, want := range []string{"default-src 'none'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'"} {
+		if !strings.Contains(csp, want) {
+			t.Fatalf("CSP missing %q: %q", want, csp)
+		}
+	}
+	if strings.Contains(csp, "unsafe-eval") || strings.Contains(csp, "*") {
+		t.Fatalf("CSP too permissive: %q", csp)
+	}
+	// Static vendor labels are allowed; actual quota data, keys and config
+	// details must not be embedded in the unauthenticated shell.
+	for _, banned := range []string{`"vendor":"Codex"`, `"tightest_remaining":90`, pluginTestValidKey(), "synthetic"} {
+		if strings.Contains(body, banned) {
+			t.Fatalf("shell leaks %q", banned)
+		}
+	}
+
+	if strings.Count(body, `class="value">—</div><meter`) != 2 || strings.Count(body, `quota used" hidden></meter>`) != 2 {
+		t.Fatal("expected two blank weekly values with hidden meters before unlock")
+	}
+	for _, want := range []string{`id="accountsGroup"`, `aria-pressed="false"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("shell missing grouping control %q", want)
+		}
+	}
+	if strings.Contains(body, `id="quotaGroup"`) || strings.Index(body, `id="accountsGroup"`) > strings.Index(body, `id="accountsWrap"`) {
+		t.Fatal("only the account table should have a grouping control, placed before it")
+	}
+
+	// Short relative path form also serves the shell.
+	resp = pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodGet, Path: "/view"})
+	if resp.StatusCode != 200 {
+		t.Fatalf("short /view status = %d", resp.StatusCode)
+	}
+
+	// Non-GET is rejected.
+	resp = pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodPost, Path: pluginQuotaViewFullResource})
+	if resp.StatusCode != 405 {
+		t.Fatalf("POST /view status = %d, want 405", resp.StatusCode)
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("collector ran after guards: %d calls", calls.Load())
+	}
+}
+
+func TestPluginViewShellSecurityContract(t *testing.T) {
+	resp := pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodGet, Path: pluginQuotaViewFullResource})
+	if resp.StatusCode != 200 {
+		t.Fatalf("view status = %d", resp.StatusCode)
+	}
+	body := string(resp.Body)
+
+	// Password field and opt-in, origin-local storage only.
+	for _, want := range []string{`type="password"`, "autocomplete=\"off\"", "textContent"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("shell missing %q", want)
+		}
+	}
+	for _, banned := range []string{
+		"sessionStorage", "document.cookie", "indexedDB",
+		"innerHTML", "outerHTML", "document.write", "eval(",
+		"URLSearchParams", "location.search", "location.hash",
+		"<form", "http://", "https://",
+		"credentials: 'include'", `credentials: "include"`,
+	} {
+		// "Bearer " + "" guards against a hardcoded token literal shape;
+		// checked separately below for the interpolated header form.
+		if banned == "Bearer " {
+			continue
+		}
+		if strings.Contains(body, banned) {
+			t.Fatalf("shell contains banned %q", banned)
+		}
+	}
+	// Same-origin quota fetch with an Authorization Bearer header built
+	// from the in-memory key, and no browser credentials.
+	if !strings.Contains(body, "/v0/management"+dashboardRoute) {
+		t.Fatal("shell does not use the same-origin management route")
+	}
+	if !strings.Contains(body, "if (rememberCb.checked) localStorage.setItem(STORAGE_KEY,key)") || !strings.Contains(body, "localStorage.removeItem(STORAGE_KEY)") {
+		t.Fatal("missing opt-in remember/forget contract")
+	}
+	if !strings.Contains(body, "'Authorization'") && !strings.Contains(body, `"Authorization"`) {
+		t.Fatal("shell does not set an Authorization header")
+	}
+	if !strings.Contains(body, "'Bearer '") && !strings.Contains(body, `"Bearer "`) {
+		t.Fatal("shell does not build a Bearer header")
+	}
+	if !strings.Contains(body, "credentials: 'omit'") && !strings.Contains(body, `credentials: "omit"`) {
+		t.Fatal("shell fetch must use credentials: 'omit'")
+	}
+	// Exactly one fetch call site: no other network besides /quota.
+	if n := strings.Count(body, "fetch("); n != 1 {
+		t.Fatalf("fetch( count = %d, want 1", n)
+	}
+	// Key input is cleared after submission; 401/lock clears the
+	// in-memory key.
+	if !strings.Contains(body, "input.value = ''") && !strings.Contains(body, `input.value = ""`) {
+		t.Fatal("shell must clear the key input after submission")
+	}
+	if !strings.Contains(body, "key = ''") && !strings.Contains(body, `key = ""`) {
+		t.Fatal("shell must clear the in-memory key on lock/401")
+	}
+	// Renders the window reporting counts by textContent only.
+	for _, want := range []string{"reported", "accounts", "tightest_remaining", "capacity"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("shell missing render field %q", want)
+		}
+	}
+}
+
+func TestPluginViewShellUnconfiguredStillPublic(t *testing.T) {
+	pluginState.Lock()
+	pluginState.configured = false
+	pluginState.configPath = ""
+	pluginState.Unlock()
+	t.Cleanup(func() {
+		pluginState.Lock()
+		pluginState.configured = false
+		pluginState.configPath = ""
+		pluginState.Unlock()
+	})
+
+	resp := pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodGet, Path: pluginQuotaViewFullResource})
+	if resp.StatusCode != 200 {
+		t.Fatalf("unconfigured view status = %d, want 200 (public shell)", resp.StatusCode)
+	}
+	// The JSON route stays fail-closed while unconfigured.
+	resp = pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodGet, Path: pluginQuotaFullResource, Headers: pluginTestAuthHeader()})
+	if resp.StatusCode != 403 {
+		t.Fatalf("unconfigured quota status = %d, want 403", resp.StatusCode)
+	}
+}

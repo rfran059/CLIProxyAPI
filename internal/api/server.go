@@ -92,6 +92,9 @@ type Server struct {
 	mgmt   *managementHandlers.Handler
 	mgmtV8 *managementv8.Handler
 
+	poolUsageMu sync.Mutex
+	poolUsage   *poolUsageState
+
 	// pluginHost owns dynamic plugin Management API route dispatch.
 	pluginHost *pluginhost.Host
 
