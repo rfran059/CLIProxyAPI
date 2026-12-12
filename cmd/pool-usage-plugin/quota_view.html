@@ -220,7 +220,7 @@
           var subParts = [];
           if (Number.isFinite(w.used) && Number.isFinite(w.capacity)) subParts.push(num(w.used) + ' / ' + num(w.capacity));
           var cooldown = Number(w.cooldown_accounts);
-          if (Number.isFinite(cooldown)) subParts.push(cooldown + (cooldown === 1 ? ' account' : ' accounts') + ' on cooldown');
+          if (Number.isFinite(cooldown)) subParts.push(cooldown + ' on cooldown');
           if (Number.isFinite(w.reported)) subParts.push(w.reported + ' Reporting');
           if (subParts.length) {
             var sub = el('div', { class: 'q-sub' });
