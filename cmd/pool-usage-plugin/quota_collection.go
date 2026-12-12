@@ -26,6 +26,7 @@ type poolUsageWindow struct {
 	Reported          int     `json:"reported"`
 	Accounts          int     `json:"accounts"`
 	TightestRemaining float64 `json:"tightest_remaining"`
+	CooldownAccounts  int     `json:"cooldown_accounts"`
 }
 
 const (
@@ -536,10 +537,14 @@ func poolUsageAggregateCodex(rows []map[string]float64) []poolUsageWindow {
 		}
 		used := 0.0
 		maximum := 0.0
+		cooldown := 0
 		for _, value := range reportedValues {
 			used += value
 			if value > maximum {
 				maximum = value
+			}
+			if value >= 100 {
+				cooldown++
 			}
 		}
 		windows = append(windows, poolUsageWindow{
@@ -550,6 +555,7 @@ func poolUsageAggregateCodex(rows []map[string]float64) []poolUsageWindow {
 			Reported:          len(reportedValues),
 			Accounts:          len(rows),
 			TightestRemaining: 100 - maximum,
+			CooldownAccounts:  cooldown,
 		})
 	}
 	return windows
@@ -715,12 +721,16 @@ func poolUsageAggregateGoat(rows []map[string]poolUsageCreditWindow) []poolUsage
 		used := 0.0
 		capacity := 0.0
 		tightest := 100.0
+		cooldown := 0
 		for _, value := range reported {
 			used += value.used
 			capacity += value.capacity
 			remaining := 100 * (1 - value.used/value.capacity)
 			if remaining < tightest {
 				tightest = remaining
+			}
+			if value.used >= value.capacity {
+				cooldown++
 			}
 		}
 		if tightest < 0 {
@@ -734,6 +744,7 @@ func poolUsageAggregateGoat(rows []map[string]poolUsageCreditWindow) []poolUsage
 			Reported:          len(reported),
 			Accounts:          len(rows),
 			TightestRemaining: tightest,
+			CooldownAccounts:  cooldown,
 		})
 	}
 	return windows

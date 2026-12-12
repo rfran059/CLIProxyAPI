@@ -30,8 +30,8 @@ func TestPluginViewRegistration(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatal(err)
 	}
-	if reg.Metadata.Version != "0.2.12" {
-		t.Fatalf("version = %q, want 0.2.12", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.2.13" {
+		t.Fatalf("version = %q, want 0.2.13", reg.Metadata.Version)
 	}
 
 	raw, err = handlePluginMethod(pluginabi.MethodManagementRegister, []byte(`{}`))
@@ -225,14 +225,14 @@ func TestPluginViewShellSecurityContract(t *testing.T) {
 		t.Fatal("shell must clear the in-memory key on lock/401")
 	}
 	// Renders the quota matrix by textContent only.
-	for _, want := range []string{"reported", "accounts", "tightest_remaining", "capacity", "quota-table", "q-remain", "q-meter", "Not reported", "Tightest account remaining in each pool window"} {
+	for _, want := range []string{"used", "capacity", "cooldown_accounts", "quota-table", "q-remain", "q-meter", "Not reported", "Combined % left per pool window"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("shell missing render field %q", want)
 		}
 	}
-	for _, banned := range []string{"'Vendor','Window','Used','Capacity'"} {
+	for _, banned := range []string{"'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title"} {
 		if strings.Contains(body, banned) {
-			t.Fatalf("shell still contains flat quota table %q", banned)
+			t.Fatalf("shell still contains removed quota detail %q", banned)
 		}
 	}
 }

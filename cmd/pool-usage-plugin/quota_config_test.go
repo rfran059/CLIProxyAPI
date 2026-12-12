@@ -329,7 +329,7 @@ func TestQuotaCollectCodexPoolingDedupPartial(t *testing.T) {
 			return quotaTestResponse(http.StatusOK, quotaTestCodexBody(10, 20))
 		},
 		"synthetic-codex-token-b": func(req *http.Request) *http.Response {
-			return quotaTestResponse(http.StatusOK, quotaTestCodexBody(40, 5))
+			return quotaTestResponse(http.StatusOK, quotaTestCodexBody(100, 5))
 		},
 		"synthetic-siwc-token": func(req *http.Request) *http.Response {
 			return quotaTestResponse(http.StatusInternalServerError, `{"error":"synthetic upstream detail"}`)
@@ -339,9 +339,9 @@ func TestQuotaCollectCodexPoolingDedupPartial(t *testing.T) {
 
 	windows := collectPluginQuota(context.Background(), cfg)
 	fiveHour := quotaTestFind(t, windows, "Codex", "5h")
-	// a(10) + b(40) reported; siwc account counts as missing (500).
-	if fiveHour.Used != 50 || fiveHour.Capacity != 200 || fiveHour.Reported != 2 || fiveHour.Accounts != 3 || fiveHour.TightestRemaining != 60 {
-		t.Fatalf("codex 5h = %+v, want used 50 cap 200 reported 2 accounts 3 tightest 60", fiveHour)
+	// a(10) + b(100, cooldown) reported; siwc account counts as missing (500).
+	if fiveHour.Used != 110 || fiveHour.Capacity != 200 || fiveHour.Reported != 2 || fiveHour.Accounts != 3 || fiveHour.TightestRemaining != 0 || fiveHour.CooldownAccounts != 1 {
+		t.Fatalf("codex 5h = %+v, want used 110 cap 200 reported 2 accounts 3 tightest 0 cooldown 1", fiveHour)
 	}
 	weekly := quotaTestFind(t, windows, "Codex", "weekly")
 	if weekly.Used != 25 || weekly.Capacity != 200 || weekly.Reported != 2 || weekly.TightestRemaining != 80 {
@@ -390,7 +390,7 @@ func TestQuotaCollectGoatPoolingDedupPartial(t *testing.T) {
 			}
 		}
 	}
-	addGoat("synthetic-goat-key-a", "Person@Example.com", quotaTestGoatCredits(10, 100, 20, 200, 56))
+	addGoat("synthetic-goat-key-a", "Person@Example.com", quotaTestGoatCredits(100, 100, 20, 200, 56))
 	addGoat("synthetic-goat-key-a-dup", " person@example.com ", quotaTestGoatCredits(99, 100, 99, 200, 0))
 	addGoat("synthetic-goat-key-b", "second@example.com", quotaTestGoatCredits(30, 100, 60, 200, 35))
 	// Codex tokens unrouted here: codex probes return 404, counts as missing.
@@ -398,7 +398,7 @@ func TestQuotaCollectGoatPoolingDedupPartial(t *testing.T) {
 
 	windows := collectPluginQuota(context.Background(), cfg)
 	fiveHour := quotaTestFind(t, windows, "CommandCode", "5h")
-	if fiveHour.Used != 40 || fiveHour.Capacity != 200 || fiveHour.Reported != 2 || fiveHour.Accounts != 2 || fiveHour.TightestRemaining != 70 {
+	if fiveHour.Used != 130 || fiveHour.Capacity != 200 || fiveHour.Reported != 2 || fiveHour.Accounts != 2 || fiveHour.TightestRemaining != 0 || fiveHour.CooldownAccounts != 1 {
 		t.Fatalf("goat 5h = %+v", fiveHour)
 	}
 	monthly := quotaTestFind(t, windows, "CommandCode", "monthly")

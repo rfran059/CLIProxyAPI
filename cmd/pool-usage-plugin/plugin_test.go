@@ -105,7 +105,7 @@ func TestPluginQuotaValidKeyAndFieldsContract(t *testing.T) {
 	if len(body.Windows) != 1 || body.Windows[0].Vendor != "Codex" || body.Windows[0].TightestRemaining != 90 {
 		t.Fatalf("windows = %+v", body.Windows)
 	}
-	for _, want := range []string{`"vendor"`, `"window"`, `"used"`, `"capacity"`, `"reported"`, `"accounts"`, `"tightest_remaining"`} {
+	for _, want := range []string{`"vendor"`, `"window"`, `"used"`, `"capacity"`, `"reported"`, `"accounts"`, `"tightest_remaining"`, `"cooldown_accounts"`} {
 		if !strings.Contains(string(resp.Body), want) {
 			t.Fatalf("body missing %s: %s", want, resp.Body)
 		}
@@ -432,10 +432,10 @@ func TestPluginBearerClientKeyParsing(t *testing.T) {
 func TestPluginSanitizeDropsNonFinite(t *testing.T) {
 	in := []poolUsageWindow{
 		{Vendor: "Codex", Window: "5h", Used: -1, Capacity: 10, Reported: 1, Accounts: 1, TightestRemaining: 5},
-		{Vendor: "Codex", Window: "weekly", Used: 1, Capacity: 10, Reported: -3, Accounts: -2, TightestRemaining: 9},
+		{Vendor: "Codex", Window: "weekly", Used: 1, Capacity: 10, Reported: -3, Accounts: -2, TightestRemaining: 9, CooldownAccounts: 99},
 	}
 	out := sanitizePluginQuotaWindows(in)
-	if len(out) != 1 || out[0].Reported != 0 || out[0].Accounts != 0 {
+	if len(out) != 1 || out[0].Reported != 0 || out[0].Accounts != 0 || out[0].CooldownAccounts != 0 {
 		t.Fatalf("sanitized = %+v", out)
 	}
 }

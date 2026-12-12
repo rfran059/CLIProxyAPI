@@ -82,7 +82,8 @@ const (
 
 // quotaResponseBody is the fixed fields contract: {"windows":[...]} where
 // each window carries vendor/window/used/capacity/reported/accounts/
-// tightest_remaining (poolUsageWindow JSON tags in quota_collection.go).
+// tightest_remaining/cooldown_accounts (poolUsageWindow JSON tags in
+// quota_collection.go).
 type quotaResponseBody struct {
 	Windows []poolUsageWindow `json:"windows"`
 }
@@ -231,7 +232,7 @@ func pluginRegistration() registration {
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
 			Name:             "pool-usage",
-			Version:          "0.2.12",
+			Version:          "0.2.13",
 			Author:           "local",
 			GitHubRepository: "local/unpublished",
 			ConfigFields: []pluginapi.ConfigField{{
@@ -509,6 +510,12 @@ func sanitizePluginQuotaWindows(in []poolUsageWindow) []poolUsageWindow {
 		}
 		if w.Accounts < 0 {
 			w.Accounts = 0
+		}
+		if w.CooldownAccounts < 0 {
+			w.CooldownAccounts = 0
+		}
+		if w.CooldownAccounts > w.Reported {
+			w.CooldownAccounts = w.Reported
 		}
 		out = append(out, w)
 	}
