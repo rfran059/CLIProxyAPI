@@ -30,8 +30,8 @@ func TestPluginViewRegistration(t *testing.T) {
 	if err := json.Unmarshal(env.Result, &reg); err != nil {
 		t.Fatal(err)
 	}
-	if reg.Metadata.Version != "0.2.14" {
-		t.Fatalf("version = %q, want 0.2.14", reg.Metadata.Version)
+	if reg.Metadata.Version != "0.2.15" {
+		t.Fatalf("version = %q, want 0.2.15", reg.Metadata.Version)
 	}
 
 	raw, err = handlePluginMethod(pluginabi.MethodManagementRegister, []byte(`{}`))
@@ -230,7 +230,7 @@ func TestPluginViewShellSecurityContract(t *testing.T) {
 			t.Fatalf("shell missing render field %q", want)
 		}
 	}
-	for _, banned := range []string{"'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title"} {
+	for _, banned := range []string{"'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title", "bestReported", "subParts.join(' · ')"} {
 		if strings.Contains(body, banned) {
 			t.Fatalf("shell still contains removed quota detail %q", banned)
 		}

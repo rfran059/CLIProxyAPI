@@ -197,15 +197,14 @@
     presentVendors.forEach(function (vendor) {
       var tr = el('tr');
       var poolHeader = el('th', { scope: 'row', text: vendor });
-      var bestReported = NaN, bestAccounts = NaN;
+      var totalAccounts = NaN;
       columns.forEach(function (c) {
         var w = byKey[vendor + '|' + c[0]];
         if (!w) return;
-        if (Number.isFinite(w.reported)) bestReported = Number.isFinite(bestReported) ? Math.max(bestReported, w.reported) : w.reported;
-        if (Number.isFinite(w.accounts)) bestAccounts = Number.isFinite(bestAccounts) ? Math.max(bestAccounts, w.accounts) : w.accounts;
+        if (Number.isFinite(w.accounts)) totalAccounts = Number.isFinite(totalAccounts) ? Math.max(totalAccounts, w.accounts) : w.accounts;
       });
-      if (Number.isFinite(bestReported) && Number.isFinite(bestAccounts)) {
-        poolHeader.appendChild(el('span', { class: 'pool-reporting', text: bestReported + ' of ' + bestAccounts + ' reporting' }));
+      if (Number.isFinite(totalAccounts)) {
+        poolHeader.appendChild(el('span', { class: 'pool-reporting', text: totalAccounts + (totalAccounts === 1 ? ' Account' : ' Accounts') }));
       }
       tr.appendChild(poolHeader);
       columns.forEach(function (c) {
@@ -229,7 +228,8 @@
           if (Number.isFinite(w.used) && Number.isFinite(w.capacity)) subParts.push(num(w.used) + ' / ' + num(w.capacity));
           var cooldown = Number(w.cooldown_accounts);
           if (Number.isFinite(cooldown)) subParts.push(cooldown + (cooldown === 1 ? ' account' : ' accounts') + ' on cooldown');
-          if (subParts.length) td.appendChild(el('span', { class: 'q-sub', text: subParts.join(' · ') }));
+          if (Number.isFinite(w.reported)) subParts.push(w.reported + ' Reporting');
+          if (subParts.length) td.appendChild(el('span', { class: 'q-sub', text: subParts.join(' | ') }));
         }
         tr.appendChild(td);
       });
