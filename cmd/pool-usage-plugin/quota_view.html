@@ -48,6 +48,7 @@
   .weekly meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}
   .weekly meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}
   .weekly meter[data-level="high"]{--fill:var(--warn)}.weekly meter[data-level="full"]{--fill:#ef4444}
+  .quota-table td.quota-cell{vertical-align:top}.quota-cell .q-remain{display:block;font-size:16px;font-weight:650;color:var(--text)}.quota-cell .q-sub{display:block;margin-top:2px;color:var(--muted);font-size:12px}.quota-cell .q-meter{display:block;width:100%;height:5px;margin-top:6px;appearance:none;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter[data-level="high"]{--fill:var(--warn)}.quota-cell .q-meter[data-level="full"]{--fill:#ef4444}.quota-cell .q-title{margin-top:4px}.quota-cell .q-missing{color:var(--muted)}
   .weekly .value{margin-bottom:4px}.weekly .label span{color:var(--muted);font-weight:400}
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
   .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
@@ -74,7 +75,7 @@
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
   <div id="status" role="status" aria-live="polite"></div>
-  <div class="section"><h2>Quota windows</h2><p class="sub">Capacity already used in each reporting window, with the tightest remaining headroom.</p><div id="quotaWrap"></div></div>
+  <div class="section"><h2>Quota windows</h2><p class="sub">Tightest account remaining in each pool window; meter and raw totals stay underneath.</p><div id="quotaWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache.</p><div id="accountsWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Model usage</h2><button id="modelsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">One row per model for the selected period, busiest first.</p><div id="modelsWrap"></div></div>
   <div class="section"><h2>Issues</h2><div id="issuesWrap"></div></div>
@@ -167,8 +168,60 @@
     clear(quotaWrap);
     var r = findArray(data, ['windows', 'quota', 'quotas', 'limits']);
     if (!r) { quotaWrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
-    var rows = r.arr.map(function (w) { w = w || {}; return [w.vendor != null ? w.vendor : '-', w.window != null ? w.window : '-', num(w.used), num(w.capacity), num(w.reported), num(w.accounts), pct(w.tightest_remaining)]; });
-    quotaWrap.appendChild(makeTable(['Vendor','Window','Used','Capacity','Reported','Accounts','Usage remaining'], rows, 2));
+    var vendors = ['Codex', 'CommandCode'];
+    var columns = [['5h', '5h'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
+    var byKey = {};
+    r.arr.forEach(function (w) {
+      w = w || {};
+      if (vendors.indexOf(w.vendor) < 0) return;
+      var key = String(w.vendor) + '|' + String(w.window);
+      if (!byKey[key]) byKey[key] = w;
+    });
+    var presentVendors = vendors.filter(function (v) {
+      return columns.some(function (c) { return byKey[v + '|' + c[0]]; });
+    });
+    if (presentVendors.length === 0) { quotaWrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
+    var thead = el('thead', null, [el('tr', null, [el('th', { scope: 'col', text: 'Pool' })].concat(columns.map(function (c) { return el('th', { scope: 'col', text: c[1] }); })))]);
+    var tbody = el('tbody');
+    presentVendors.forEach(function (vendor) {
+      var tr = el('tr');
+      tr.appendChild(el('th', { scope: 'row', text: vendor }));
+      columns.forEach(function (c) {
+        var w = byKey[vendor + '|' + c[0]];
+        var td = el('td', { class: 'quota-cell' });
+        if (!w) {
+          td.appendChild(el('span', { class: 'q-missing', text: 'Not reported' }));
+        } else {
+          var remaining = Number(w.tightest_remaining);
+          var pooledUsed = w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
+          var headline = Number.isFinite(remaining) ? pct(remaining) + ' left' : '—';
+          td.appendChild(el('span', { class: 'q-remain numeric', text: headline }));
+          var subParts = [];
+          if (Number.isFinite(w.used) && Number.isFinite(w.capacity)) subParts.push(num(w.used) + ' / ' + num(w.capacity));
+          if (Number.isFinite(w.reported) && Number.isFinite(w.accounts)) subParts.push(w.reported + ' of ' + w.accounts + ' reporting');
+          if (subParts.length) td.appendChild(el('span', { class: 'q-sub', text: subParts.join(' · ') }));
+          if (Number.isFinite(pooledUsed)) {
+            var meter = el('meter', { class: 'q-meter', min: '0', max: '100', value: String(Math.min(100, Math.max(0, pooledUsed))), 'aria-label': vendor + ' ' + c[1] + ' pooled quota used' });
+            meter.dataset.level = pooledUsed >= 100 ? 'full' : pooledUsed >= 80 ? 'high' : 'normal';
+            meter.setAttribute('aria-valuetext', pct(pooledUsed) + ' pooled quota used');
+            td.appendChild(meter);
+          }
+          var titleParts = [];
+          if (Number.isFinite(remaining)) titleParts.push(pct(remaining) + ' remaining on tightest account');
+          if (Number.isFinite(pooledUsed)) titleParts.push(pct(pooledUsed) + ' pooled used');
+          if (Number.isFinite(w.used) && Number.isFinite(w.capacity)) titleParts.push(num(w.used) + ' of ' + num(w.capacity) + ' used');
+          if (Number.isFinite(w.reported) && Number.isFinite(w.accounts)) titleParts.push(w.reported + ' of ' + w.accounts + ' accounts reporting');
+          if (titleParts.length) {
+            var title = el('div', { class: 'q-sub q-title', text: titleParts.join(' · ') });
+            td.appendChild(title);
+          }
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    var table = el('table', { class: 'quota-table' }, [thead, tbody]);
+    quotaWrap.appendChild(table);
   }
   function renderAccounts(data) {
     clear(accountsWrap);
