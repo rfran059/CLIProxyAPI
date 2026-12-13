@@ -128,6 +128,24 @@
   }
   function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
   function num(v) { if (v === null || v === undefined) return '-'; var n = Number(v); return isFinite(n) ? n.toLocaleString() : String(v); }
+  function tok(v) {
+    if (v === null || v === undefined) return '-';
+    var n = Number(v);
+    if (!isFinite(n)) return String(v);
+    var a = Math.abs(n);
+    if (a < 100000) return n.toLocaleString();
+    var units = [[1e9, 'b'], [1e6, 'm'], [1e3, 'k']];
+    for (var i = 0; i < units.length; i++) {
+      var scale = units[i][0];
+      if (a >= scale) {
+        var x = n / scale;
+        var ax = Math.abs(x);
+        var dec = ax >= 100 ? 1 : (ax >= 10 ? 2 : 3);
+        return x.toFixed(dec) + units[i][1];
+      }
+    }
+    return n.toLocaleString();
+  }
   function rate(v) { if (v === null || v === undefined) return '—'; var n = Number(v); return isFinite(n) ? n.toFixed(1) : '—'; }
   function ms(v) { if (v === null || v === undefined) return '—'; var n = Number(v); if (!isFinite(n)) return '—'; return n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Math.round(n) + ' ms'; }
   function money(v) { if (v === null || v === undefined) return '—'; var n = Number(v); if (!isFinite(n)) return '—'; if (n === 0) return '$0.00'; if (n < 0.01) return '$' + n.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); return '$' + n.toFixed(2); }
@@ -142,7 +160,7 @@
   function renderSummary(data) {
     data = data || {};
     document.getElementById('requests').textContent = num(data.requests);
-    document.getElementById('tokens').textContent = num(data.total_tokens);
+    document.getElementById('tokens').textContent = tok(data.total_tokens);
   }
   function renderWeekly(windows, vendor, id) {
     var card = document.getElementById(id);
@@ -261,10 +279,10 @@
       });
       rows = order.map(function (p) {
         var g = groups[p], eligible = g.requests - g.canceled;
-        return [g.provider, g.accounts + (g.accounts === 1 ? ' account' : ' accounts'), num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(g.input - g.cache), num(g.output), num(g.cache)];
+        return [g.provider, g.accounts + (g.accounts === 1 ? ' account' : ' accounts'), num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), tok(g.tokens), tok(g.input - g.cache), tok(g.output), tok(g.cache)];
       });
     } else {
-      rows = r.arr.map(function (a) { return [a.provider || 'Unknown',a.account,num(a.requests),pct(a.success_rate),num(a.total_tokens),num(typeof a.input_tokens === 'number' && typeof a.cache_read_tokens === 'number' ? a.input_tokens - a.cache_read_tokens : a.input_tokens),num(a.output_tokens),num(a.cache_read_tokens)]; });
+      rows = r.arr.map(function (a) { return [a.provider || 'Unknown',a.account,num(a.requests),pct(a.success_rate),tok(a.total_tokens),tok(typeof a.input_tokens === 'number' && typeof a.cache_read_tokens === 'number' ? a.input_tokens - a.cache_read_tokens : a.input_tokens),tok(a.output_tokens),tok(a.cache_read_tokens)]; });
     }
     accountsWrap.appendChild(makeTable(['Provider','ID','Requests','Success','Tokens','Input','Output','Cache'], rows, 2));
   }
@@ -274,7 +292,7 @@
     if (!r) { modelsWrap.appendChild(el('div', { class: 'empty', text: 'No per-model breakdown in response.' })); return; }
     function modelRow(m) {
       var uncached = typeof m.input_tokens === 'number' && typeof m.cache_read_tokens === 'number' ? Math.max(0, m.input_tokens - m.cache_read_tokens) : m.input_tokens;
-      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), num(m.total_tokens), num(uncached), num(m.output_tokens), num(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), num(m.reasoning_tokens), m.cost_known ? money(m.cost) : '—'];
+      return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), tok(m.total_tokens), tok(uncached), tok(m.output_tokens), tok(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), tok(m.reasoning_tokens), m.cost_known ? money(m.cost) : '—'];
     }
     var rows;
     if (modelGrouping === 'combined') {
@@ -302,7 +320,7 @@
       });
       rows = order.map(function (k) {
         var g = groups[k], eligible = g.requests - g.canceled;
-        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), num(g.tokens), num(Math.max(0, g.input - g.cache)), num(g.output), num(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', num(g.reasoning), g.costKnown ? money(g.cost) : '—'];
+        return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), tok(g.tokens), tok(Math.max(0, g.input - g.cache)), tok(g.output), tok(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', tok(g.reasoning), g.costKnown ? money(g.cost) : '—'];
       });
     } else {
       rows = r.arr.map(function (m) { return modelRow(m || {}); });
