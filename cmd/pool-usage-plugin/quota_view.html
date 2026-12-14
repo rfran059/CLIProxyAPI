@@ -71,8 +71,8 @@
     <label class="tile period-control"><select id="period" aria-label="Usage period"><option value="5h">5 hr</option><option value="1d">24 hr</option><option value="1w">7 d</option><option value="1mo">1 mo</option></select><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></label>
     <div class="stat"><div class="label">Requests</div><div id="requests" class="value">—</div></div>
     <div class="stat"><div class="label">Tokens</div><div id="tokens" class="value">—</div></div>
-    <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage <span>· Weekly</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
-    <div class="stat weekly" id="commandcode-weekly"><div class="label">Command Code Usage <span>· Weekly</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Command Code weekly quota used" hidden></meter></div>
+    <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage <span>(Weekly)</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
+    <div class="stat weekly" id="commandcode-monthly"><div class="label">Command Code Usage <span>(Monthly)</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Command Code monthly quota used" hidden></meter></div>
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
   <div class="section"><h2>Quota windows</h2><p class="sub">Combined % left per pool window; cooldown accounts have that window exhausted.</p><div id="quotaWrap"></div></div>
@@ -162,19 +162,19 @@
     document.getElementById('requests').textContent = num(data.requests);
     document.getElementById('tokens').textContent = tok(data.total_tokens);
   }
-  function renderWeekly(windows, vendor, id) {
+  function renderUsageTile(windows, vendor, windowKey, windowLabel, id) {
     var card = document.getElementById(id);
     var value = card.querySelector('.value');
     var meter = card.querySelector('meter');
-    var w = (Array.isArray(windows) ? windows : []).find(function (row) { return row && row.vendor === vendor && row.window === 'weekly'; });
+    var w = (Array.isArray(windows) ? windows : []).find(function (row) { return row && row.vendor === vendor && row.window === windowKey; });
     var used = w && w.reported > 0 && w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
     if (!Number.isFinite(used)) {
-      value.textContent = '—'; card.title = 'Weekly quota not reported'; meter.hidden = true; meter.value = 0; return;
+      value.textContent = '—'; card.title = windowLabel + ' quota not reported'; meter.hidden = true; meter.value = 0; return;
     }
     var partial = w.reported < w.accounts;
     var displayed = used.toFixed(1).replace(/\.0$/, '') + '%';
     value.textContent = displayed + (partial ? '*' : '');
-    card.title = displayed + ' of weekly quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
+    card.title = displayed + ' of ' + windowLabel.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
     meter.value = Math.min(100, used);
     meter.dataset.level = used >= 100 ? 'full' : used >= 80 ? 'high' : 'normal';
     meter.setAttribute('aria-valuetext', card.title);
@@ -346,7 +346,7 @@
   }
   function renderAll(data) {
     lastData = data;
-    renderSummary(data.summary); renderWeekly(data.windows, 'Codex', 'codex-weekly'); renderWeekly(data.windows, 'CommandCode', 'commandcode-weekly'); renderQuota(data); renderAccounts(data); renderModels(data); renderIssues(data);
+    renderSummary(data.summary); renderUsageTile(data.windows, 'Codex', 'weekly', 'Weekly', 'codex-weekly'); renderUsageTile(data.windows, 'CommandCode', 'monthly', 'Monthly', 'commandcode-monthly'); renderQuota(data); renderAccounts(data); renderModels(data); renderIssues(data);
     clear(endpointWrap); endpointWrap.appendChild(makeTable(['Endpoint or route','Access'],(data.endpoints || []).map(function (x) { return [x.endpoint,x.status]; })));
   }
   function renderGrouping() {

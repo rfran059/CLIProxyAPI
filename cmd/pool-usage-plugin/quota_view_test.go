@@ -130,7 +130,7 @@ func TestPluginViewShellPublicNoCollect(t *testing.T) {
 	}
 
 	if strings.Count(body, `class="value">—</div><meter`) != 2 || strings.Count(body, `quota used" hidden></meter>`) != 2 {
-		t.Fatal("expected two blank weekly values with hidden meters before unlock")
+		t.Fatal("expected two blank usage-tile values with hidden meters before unlock")
 	}
 	for _, want := range []string{`id="accountsGroup"`, `aria-pressed="false"`, `id="modelsGroup"`, "One row per model for the selected period, busiest first."} {
 		if !strings.Contains(body, want) {
@@ -225,12 +225,12 @@ func TestPluginViewShellSecurityContract(t *testing.T) {
 		t.Fatal("shell must clear the in-memory key on lock/401")
 	}
 	// Renders the quota matrix by textContent only.
-	for _, want := range []string{"used", "capacity", "cooldown_accounts", "reported", "accounts", "quota-table", "q-remain", "q-meter", "Not reported", "Combined % left per pool window", "pool-reporting", "metrics sticky", "title-status", "position:sticky", "q-seg", "function tok(", "'Cache','Cost'", "cost_known", "every model on the account has a configured price"} {
+	for _, want := range []string{"used", "capacity", "cooldown_accounts", "reported", "accounts", "quota-table", "q-remain", "q-meter", "Not reported", "Combined % left per pool window", "pool-reporting", "metrics sticky", "title-status", "position:sticky", "q-seg", "function tok(", "'Cache','Cost'", "cost_known", "every model on the account has a configured price", "id=\"codex-weekly\"", "id=\"commandcode-monthly\"", "<span>(Weekly)</span>", "<span>(Monthly)</span>", "renderUsageTile(data.windows, 'Codex', 'weekly', 'Weekly', 'codex-weekly')", "renderUsageTile(data.windows, 'CommandCode', 'monthly', 'Monthly', 'commandcode-monthly')"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("shell missing render field %q", want)
 		}
 	}
-	for _, banned := range []string{"'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title", "bestReported", "subParts.join(' · ')", "subParts.join(' | ')", "status-inline", "statusInlineEl", "grid-template-columns:1fr 1fr 1fr", "justify-content:flex-end;min-width:0", "border-radius:0 0 12px 12px", "circle at 0 0,var(--bg)"} {
+	for _, banned := range []string{"'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title", "bestReported", "subParts.join(' · ')", "subParts.join(' | ')", "status-inline", "statusInlineEl", "grid-template-columns:1fr 1fr 1fr", "justify-content:flex-end;min-width:0", "border-radius:0 0 12px 12px", "circle at 0 0,var(--bg)", "<span>· Weekly</span>", "id=\"commandcode-weekly\"", "renderWeekly"} {
 		if strings.Contains(body, banned) {
 			t.Fatalf("shell still contains removed quota detail %q", banned)
 		}
