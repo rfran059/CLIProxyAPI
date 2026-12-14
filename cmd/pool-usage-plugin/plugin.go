@@ -227,12 +227,21 @@ func handlePluginMethod(method string, request []byte) ([]byte, error) {
 	}
 }
 
+// pluginVersion is the single source of truth for the plugin version.
+// The installed DLL filename MUST be pooled-usage-v<pluginVersion>.dll:
+// the CPA pluginhost derives load priority and the "plugin loaded"
+// version from the filename and silently discards files whose name
+// version does not match the dispatch Version. Bump it here ONLY and
+// rebuild via scripts/build-install-pool-usage.sh, which reads this
+// constant so filename and registration can never diverge.
+const pluginVersion = "0.2.29"
+
 func pluginRegistration() registration {
 	return registration{
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
 			Name:             "pooled-usage",
-			Version:          "0.2.29",
+			Version:          pluginVersion,
 			Author:           "local",
 			GitHubRepository: "local/unpublished",
 			ConfigFields: []pluginapi.ConfigField{{
