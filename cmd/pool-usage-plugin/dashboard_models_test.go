@@ -103,16 +103,17 @@ func TestDashboardReadAccountCosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	// acct-1: model-a slice: uncached 1000/1e6*2 + 500/1e6*4 + 1000/1e6*0 = 0.004; free slice $0.
-	if d.Accounts[0].Cost == nil || !d.Accounts[0].CostKnown || math.Abs(*d.Accounts[0].Cost-0.004) > 1e-9 {
-		t.Fatalf("acct-1 cost = %v known=%v, want 0.004 true", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
+	if d.Accounts[0].Cost == nil || !d.Accounts[0].CostKnown || !d.Accounts[0].CostDefined || math.Abs(*d.Accounts[0].Cost-0.004) > 1e-9 {
+		t.Fatalf("acct-1 cost = %v known=%v defined=%v, want 0.004 true true", d.Accounts[0].Cost, d.Accounts[0].CostKnown, d.Accounts[0].CostDefined)
 	}
-	// acct-2: unpriced model-b slice adds $0 -> known 0.0024 (never dash).
-	if d.Accounts[1].Cost == nil || !d.Accounts[1].CostKnown || math.Abs(*d.Accounts[1].Cost-0.0024) > 1e-9 {
-		t.Fatalf("acct-2 cost = %v known=%v, want 0.0024 true", d.Accounts[1].Cost, d.Accounts[1].CostKnown)
+	// acct-2: unpriced model-b slice adds $0 -> known 0.0024, but the
+	// account is underdefined (model-b has no row and no :free suffix).
+	if d.Accounts[1].Cost == nil || !d.Accounts[1].CostKnown || d.Accounts[1].CostDefined || math.Abs(*d.Accounts[1].Cost-0.0024) > 1e-9 {
+		t.Fatalf("acct-2 cost = %v known=%v defined=%v, want 0.0024 true false", d.Accounts[1].Cost, d.Accounts[1].CostKnown, d.Accounts[1].CostDefined)
 	}
-	// acct-3: suffix fallback to configured $0 -> known zero.
-	if d.Accounts[2].Cost == nil || *d.Accounts[2].Cost != 0 || !d.Accounts[2].CostKnown {
-		t.Fatalf("acct-3 cost = %v known=%v, want 0 true", d.Accounts[2].Cost, d.Accounts[2].CostKnown)
+	// acct-3: suffix fallback to configured $0 -> known zero, defined.
+	if d.Accounts[2].Cost == nil || *d.Accounts[2].Cost != 0 || !d.Accounts[2].CostKnown || !d.Accounts[2].CostDefined {
+		t.Fatalf("acct-3 cost = %v known=%v defined=%v, want 0 true true", d.Accounts[2].Cost, d.Accounts[2].CostKnown, d.Accounts[2].CostDefined)
 	}
 	// No usage rows for this digest -> untouched unknown.
 	if d.Accounts[3].Cost != nil || d.Accounts[3].CostKnown {
@@ -123,18 +124,57 @@ func TestDashboardReadAccountCosts(t *testing.T) {
 func TestDashboardReadAccountCostsMissingPricesTable(t *testing.T) {
 	db := testModelDB(t)
 	now := time.Now().UnixMilli()
+	lat, ttft := int64(1000), int64(200)
+	// Two accounts, one per shape: suffixed (:free) vs unsuffixed,
+	// both via insertEventWithAccount (auth_index) so the account
+	// reader AND (below) the model reader see the same usage with
+	// NO model_prices table at all.
+	insertEventWithAccount(t, db, now-1000, "vendor/free-thing:free", "openai-compatible-x", "acct-free", 1000, 100, 0, 0)
 	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-1", 1000, 100, 0, 0)
+	// Model-reader rows (auth_index empty) for the same two ids, so
+	// dashboardReadModels can be exercised against the missing table.
+	insertEvent(t, db, now-1000, "vendor/free-thing:free", "openai-compatible-x", &lat, &ttft, 1000, 100, 0, 0, 0, 0, 0)
+	insertEvent(t, db, now-1000, "model-a", "codex", &lat, &ttft, 1000, 100, 0, 0, 0, 0, 0)
 	if _, err := db.Exec(`DROP TABLE model_prices`); err != nil {
 		t.Fatal(err)
 	}
-	digest := sha256.Sum256([]byte("acct-1"))
-	d := &dashboardData{Accounts: []dashboardAccount{{Provider: "codex", Account: fmt.Sprintf("%x", digest[:4])}}}
+	acctName := func(id string) string {
+		digest := sha256.Sum256([]byte(id))
+		return fmt.Sprintf("%x", digest[:4])
+	}
+	d := &dashboardData{Accounts: []dashboardAccount{
+		{Provider: "openai-compatible-x", Account: acctName("acct-free")},
+		{Provider: "codex", Account: acctName("acct-1")},
+	}}
 	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
 		t.Fatal(err)
 	}
-	// $0.00 base: a missing prices table prices everything at $0 (known).
-	if d.Accounts[0].Cost == nil || *d.Accounts[0].Cost != 0 || !d.Accounts[0].CostKnown {
-		t.Fatalf("missing prices table must price at known $0, got %v %v", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
+	// No table: everything prices at known $0. Only the :free-suffixed
+	// account is defined; the unsuffixed one stays underdefined.
+	if d.Accounts[0].Cost == nil || *d.Accounts[0].Cost != 0 || !d.Accounts[0].CostKnown || !d.Accounts[0].CostDefined {
+		t.Fatalf("missing table :free account = cost %v known=%v defined=%v, want 0 true true", d.Accounts[0].Cost, d.Accounts[0].CostKnown, d.Accounts[0].CostDefined)
+	}
+	if d.Accounts[1].Cost == nil || *d.Accounts[1].Cost != 0 || !d.Accounts[1].CostKnown || d.Accounts[1].CostDefined {
+		t.Fatalf("missing table unsuffixed account = cost %v known=%v defined=%v, want 0 true false", d.Accounts[1].Cost, d.Accounts[1].CostKnown, d.Accounts[1].CostDefined)
+	}
+	// Same distinction through the model reader (both readers handle
+	// the missing table; neither errors).
+	md := &dashboardData{Models: []dashboardModel{}}
+	if err := dashboardReadModels(context.Background(), db, now-60_000, now, md); err != nil {
+		t.Fatal(err)
+	}
+	if len(md.Models) != 2 {
+		t.Fatalf("missing-table models = %d, want 2: %+v", len(md.Models), md.Models)
+	}
+	byModel := map[string]dashboardModel{}
+	for _, m := range md.Models {
+		byModel[m.Model] = m
+	}
+	if fm := byModel["vendor/free-thing:free"]; fm.Cost == nil || *fm.Cost != 0 || !fm.CostKnown || !fm.CostDefined {
+		t.Fatalf("missing table :free model = cost %v known=%v defined=%v, want 0 true true", fm.Cost, fm.CostKnown, fm.CostDefined)
+	}
+	if um := byModel["model-a"]; um.Cost == nil || *um.Cost != 0 || !um.CostKnown || um.CostDefined {
+		t.Fatalf("missing table unsuffixed model = cost %v known=%v defined=%v, want 0 true false", um.Cost, um.CostKnown, um.CostDefined)
 	}
 }
 
@@ -199,12 +239,13 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	//     + cache read 1000 @ $0 = 0
 	//     + cache creation 50 @ $0.5/1M = 0.000025
 	wantCost := 2000.0/1e6*2 + 800.0/1e6*4 + 50.0/1e6*0.5
-	if a.Cost == nil || *a.Cost != wantCost || !a.CostKnown {
-		t.Fatalf("cost = %v known=%v, want %v true", a.Cost, a.CostKnown, wantCost)
+	if a.Cost == nil || *a.Cost != wantCost || !a.CostKnown || !a.CostDefined {
+		t.Fatalf("cost = %v known=%v defined=%v, want %v true true", a.Cost, a.CostKnown, a.CostDefined, wantCost)
 	}
 	b := d.Models[1]
-	if b.Model != "model-b" || b.Cost == nil || *b.Cost != 0 || !b.CostKnown {
-		t.Fatalf("model-b cost must be known $0 (no price row), got cost=%v known=%v (%+v)", b.Cost, b.CostKnown, b)
+	// model-b: no row, no :free suffix -> known $0 but underdefined.
+	if b.Model != "model-b" || b.Cost == nil || *b.Cost != 0 || !b.CostKnown || b.CostDefined {
+		t.Fatalf("model-b cost must be known underdefined $0, got cost=%v known=%v defined=%v (%+v)", b.Cost, b.CostKnown, b.CostDefined, b)
 	}
 	if b.GenOutput != 100 || b.GenLatencyMS != 2000 {
 		t.Fatalf("model-b gen sums = out %d latency %d, want 100/2000", b.GenOutput, b.GenLatencyMS)
@@ -239,8 +280,10 @@ func TestDashboardReadModelsCostGating(t *testing.T) {
 		} else if m.Model != "model-c" {
 			t.Fatalf("unexpected model %q", m.Model)
 		}
-		if m.Cost == nil || *m.Cost != want || !m.CostKnown {
-			t.Fatalf("%s cost = %v known=%v, want %v true ($0.00 base)", m.Model, m.Cost, m.CostKnown, want)
+		// Both rows are partial (model-c: no flags; model-d: cache-read
+		// unconfigured) and neither id is :free -> underdefined.
+		if m.Cost == nil || *m.Cost != want || !m.CostKnown || m.CostDefined {
+			t.Fatalf("%s cost = %v known=%v defined=%v, want %v true false ($0.00 base, underdefined)", m.Model, m.Cost, m.CostKnown, m.CostDefined, want)
 		}
 	}
 }
@@ -263,8 +306,87 @@ func TestDashboardReadModelsCostSuffixAndFreeTier(t *testing.T) {
 		t.Fatalf("models = %d, want 1: %+v", len(d.Models), d.Models)
 	}
 	m := d.Models[0]
-	if m.Cost == nil || *m.Cost != 0 || !m.CostKnown {
-		t.Fatalf("suffix+free cost = %v known=%v, want 0 true", m.Cost, m.CostKnown)
+	if m.Cost == nil || *m.Cost != 0 || !m.CostKnown || !m.CostDefined {
+		t.Fatalf("suffix+free cost = %v known=%v defined=%v, want 0 true true", m.Cost, m.CostKnown, m.CostDefined)
+	}
+}
+
+func TestDashboardCostDefinedFreeSuffixWithoutRow(t *testing.T) {
+	db := testModelDB(t)
+	now := time.Now().UnixMilli()
+	lat, ttft := int64(1000), int64(200)
+	// Option A free signal: :free-suffixed ids with NO price row at
+	// all are defined-free at $0.00 (no * marker). A non-suffixed
+	// unpriced model stays underdefined. No seed rows are inserted.
+	insertEvent(t, db, now-1000, "stealth/crux-alpha:free", "openai-compatible-ccf1", &lat, &ttft, 2000, 100, 1500, 0, 0, 0, 0)
+	insertEvent(t, db, now-1000, "vendor/paid-looking", "openai-compatible-ccf1", &lat, &ttft, 2000, 100, 1500, 0, 0, 0, 0)
+	d := &dashboardData{Models: []dashboardModel{}}
+	if err := dashboardReadModels(context.Background(), db, now-60_000, now, d); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Models) != 2 {
+		t.Fatalf("models = %d, want 2: %+v", len(d.Models), d.Models)
+	}
+	byModel := map[string]dashboardModel{}
+	for _, m := range d.Models {
+		byModel[m.Model] = m
+	}
+	free := byModel["stealth/crux-alpha:free"]
+	if free.Cost == nil || *free.Cost != 0 || !free.CostKnown || !free.CostDefined {
+		t.Fatalf(":free no-row cost = %v known=%v defined=%v, want 0 true true", free.Cost, free.CostKnown, free.CostDefined)
+	}
+	paid := byModel["vendor/paid-looking"]
+	if paid.Cost == nil || *paid.Cost != 0 || !paid.CostKnown || paid.CostDefined {
+		t.Fatalf("unpriced non-free cost = %v known=%v defined=%v, want 0 true false", paid.Cost, paid.CostKnown, paid.CostDefined)
+	}
+}
+
+func TestDashboardCostDefinedPartialFreeRowIsUnderdefined(t *testing.T) {
+	db := testModelDB(t)
+	now := time.Now().UnixMilli()
+	lat, ttft := int64(1000), int64(200)
+	// Judge regression (v0.2.33 fix): a FOUND row is authoritative
+	// even for :free ids. Partial row (prompt/output/cache-read
+	// configured, cache-creation NOT) with creation+cache usage =>
+	// configured subtotal prices, but model AND account stay
+	// underdefined (no exact-looking total, no * suppression).
+	insertEvent(t, db, now-1000, "vendor/partial:free", "openai-compatible-x", &lat, &ttft, 2000, 100, 1000, 500, 0, 0, 0)
+	insertEventWithAccount(t, db, now-1000, "vendor/partial:free", "openai-compatible-x", "acct-partial", 2000, 100, 1000, 500)
+	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('vendor/partial:free', 2, 4, 1, 10, 1, 1, 1, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	// Configured subtotal only: uncached (2000-1000)=1000/1e6*2 +
+	// output 100/1e6*4 + cacheRead 1000/1e6*1 = 0.0034 per event row.
+	// TWO rows (model-reader + account-reader inserts) aggregate into
+	// the SAME (model, provider) group for dashboardReadModels, so
+	// the model total doubles: 0.0068. The account slice sees only
+	// its own row: 0.0034. Creation 500/row @ $10 NOT counted
+	// (unconfigured).
+	const wantModel = 2 * (1000.0/1e6*2 + 100.0/1e6*4 + 1000.0/1e6*1)
+	const wantAccount = 1000.0/1e6*2 + 100.0/1e6*4 + 1000.0/1e6*1
+	md := &dashboardData{Models: []dashboardModel{}}
+	if err := dashboardReadModels(context.Background(), db, now-60_000, now, md); err != nil {
+		t.Fatal(err)
+	}
+	if len(md.Models) != 1 {
+		t.Fatalf("models = %d, want 1: %+v", len(md.Models), md.Models)
+	}
+	m := md.Models[0]
+	if m.Cost == nil || math.Abs(*m.Cost-wantModel) > 1e-9 || !m.CostKnown || m.CostDefined {
+		t.Fatalf("partial :free model = cost %v (%.10g) known=%v defined=%v, want %v true false", m.Cost, func() float64 {
+			if m.Cost == nil {
+				return -1
+			}
+			return *m.Cost
+		}(), m.CostKnown, m.CostDefined, wantModel)
+	}
+	digest := sha256.Sum256([]byte("acct-partial"))
+	d := &dashboardData{Accounts: []dashboardAccount{{Provider: "openai-compatible-x", Account: fmt.Sprintf("%x", digest[:4])}}}
+	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Accounts[0].Cost == nil || math.Abs(*d.Accounts[0].Cost-wantAccount) > 1e-9 || !d.Accounts[0].CostKnown || d.Accounts[0].CostDefined {
+		t.Fatalf("partial :free account = cost %v known=%v defined=%v, want %v true false", d.Accounts[0].Cost, d.Accounts[0].CostKnown, d.Accounts[0].CostDefined, wantAccount)
 	}
 }
 
