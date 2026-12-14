@@ -6,8 +6,8 @@
 <title>Pooled Usage</title>
 <style>
   /* EasyCLIProxyAPI v0.3.140 · src/styles/tokens/semantic.css */
-  :root { --bg:#0b0d11;--panel:#141720;--panel-2:#1c212c;--hover:#252b38;--border:#222836;--text:#f8fafc;--muted:#9aa9bf;--accent:#f5f5f5;--on-accent:#0b0d11;--success:#6ee7b7;--danger:#f87171;--warn:#fcd34d;color-scheme:dark; }
-  :root[data-theme="light"] { --bg:#ffffff;--panel:#ffffff;--panel-2:#eff3f0;--hover:#f6f8f6;--border:#e2e8f0;--text:#0f172a;--muted:#475569;--accent:#222222;--on-accent:#ffffff;--success:#2f6b3f;--danger:#9f2d20;--warn:#8b5b21;color-scheme:light; }
+  :root { --bg:#0b0d11;--panel:#141720;--panel-2:#1c212c;--hover:#252b38;--border:#222836;--text:#f8fafc;--muted:#9aa9bf;--accent:#f5f5f5;--on-accent:#0b0d11;--success:#6ee7b7;--danger:#f87171;--warn:#fcd34d;--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%);color-scheme:dark; }
+  :root[data-theme="light"] { --bg:#ffffff;--panel:#ffffff;--panel-2:#eff3f0;--hover:#f6f8f6;--border:#e2e8f0;--text:#0f172a;--muted:#475569;--accent:#222222;--on-accent:#ffffff;--success:#2f6b3f;--danger:#9f2d20;--warn:#8b5b21;--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%);color-scheme:light; }
   *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
   .wrap{max-width:1180px;margin:0 auto;padding:1rem} header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
   h1{font-size:1.25rem;margin:0} .sub{color:var(--muted);font-size:.85rem}
@@ -46,10 +46,9 @@
   @media(max-width:420px){.metrics .weekly .label span{display:block}}
   .weekly meter{display:block;width:100%;height:5px;margin-top:auto;flex-shrink:0;appearance:none;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}
-  .weekly meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}
-  .weekly meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}
-  .weekly meter[data-level="high"]{--fill:var(--warn)}.weekly meter[data-level="full"]{--fill:#ef4444}
-  .quota-table td.quota-cell{vertical-align:top}.quota-table td.quota-cell:has(.q-missing){vertical-align:middle;text-align:center}.quota-cell .q-missing{display:block;text-align:center}.quota-cell .q-row{display:flex;align-items:baseline;gap:.5rem}.quota-cell .q-sub{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin-top:2px;color:var(--muted);font-size:12px}.quota-cell .q-sub span{white-space:nowrap;flex:0 0 auto}.quota-cell .q-sub .q-sep{color:var(--border)}.quota-cell .q-remain{font-size:16px;font-weight:650;color:var(--text);white-space:nowrap}.quota-cell .q-meter{flex:1 1 auto;min-width:0;height:5px;appearance:none;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-optimum-value{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter::-moz-meter-bar{background:var(--fill,var(--success));border-radius:99px}.quota-cell .q-meter[data-level="high"]{--fill:var(--warn)}.quota-cell .q-meter[data-level="full"]{--fill:#ef4444}.quota-cell .q-missing{color:var(--muted)}.pool-reporting{display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:400}
+  .weekly meter::-webkit-meter-optimum-value{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}
+  .weekly meter::-moz-meter-bar{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}
+  .quota-table td.quota-cell{vertical-align:top}.quota-table td.quota-cell:has(.q-missing){vertical-align:middle;text-align:center}.quota-cell .q-missing{display:block;text-align:center}.quota-cell .q-row{display:flex;align-items:baseline;gap:.5rem}.quota-cell .q-sub{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin-top:2px;color:var(--muted);font-size:12px}.quota-cell .q-sub span{white-space:nowrap;flex:0 0 auto}.quota-cell .q-sub .q-sep{color:var(--border)}.quota-cell .q-remain{font-size:16px;font-weight:650;color:var(--text);white-space:nowrap}.quota-cell .q-meter{flex:1 1 auto;min-width:0;height:5px;appearance:none;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-optimum-value{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}.quota-cell .q-meter::-moz-meter-bar{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}.quota-cell .q-missing{color:var(--muted)}.pool-reporting{display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:400}
   .weekly .value{margin-bottom:4px}.weekly .label span{color:var(--muted);font-weight:400}
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
   .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
@@ -162,6 +161,10 @@
     document.getElementById('requests').textContent = num(data.requests);
     document.getElementById('tokens').textContent = tok(data.total_tokens);
   }
+  function meterFillPercent(used) {
+    var p = Number.isFinite(used) ? Math.min(100, Math.max(0, used)) : 0;
+    return (100 / Math.max(p, 0.0001) * 100) + '% 100%';
+  }
   function renderUsageTile(windows, vendor, windowKey, windowLabel, id) {
     var card = document.getElementById(id);
     var value = card.querySelector('.value');
@@ -176,7 +179,7 @@
     value.textContent = displayed + (partial ? '*' : '');
     card.title = displayed + ' of ' + windowLabel.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
     meter.value = Math.min(100, used);
-    meter.dataset.level = used >= 100 ? 'full' : used >= 80 ? 'high' : 'normal';
+    meter.style.setProperty('--fill-size', meterFillPercent(used));
     meter.setAttribute('aria-valuetext', card.title);
     meter.hidden = false;
   }
@@ -229,8 +232,7 @@
           var row = el('div', { class: 'q-row' });
           row.appendChild(el('span', { class: 'q-remain numeric', text: Number.isFinite(pooledLeft) ? pct(pooledLeft) + ' left' : '—' }));
           if (Number.isFinite(pooledUsed)) {
-            var meter = el('meter', { class: 'q-meter', min: '0', max: '100', value: String(Math.min(100, Math.max(0, pooledUsed))), 'aria-label': vendor + ' ' + c[1] + ' pooled quota used' });
-            meter.dataset.level = pooledUsed >= 100 ? 'full' : pooledUsed >= 80 ? 'high' : 'normal';
+            var meter = el('meter', { class: 'q-meter', min: '0', max: '100', value: String(Math.min(100, Math.max(0, pooledUsed))), 'aria-label': vendor + ' ' + c[1] + ' pooled quota used', style: '--fill-size:' + meterFillPercent(pooledUsed) });
             meter.setAttribute('aria-valuetext', pct(pooledUsed) + ' pooled quota used');
             row.appendChild(meter);
           }
