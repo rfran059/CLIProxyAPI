@@ -285,7 +285,7 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Per-model usage is unavailable for this range. Account totals are unaffected."})
 	}
 	// Account cost is likewise optional: a failure leaves every
-	// account cost unknown (rendered as an em dash), never blanking
+	// account cost unset (rendered as an em dash), never blanking
 	// the account table itself.
 	if err := dashboardReadAccountCosts(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Account costs are unavailable for this range."})
@@ -364,29 +364,35 @@ func dashboardLoadPrices(ctx context.Context, db *sql.DB) (map[string]dashboardP
 }
 
 // dashboardComponentCost prices one aggregated usage group (one model,
-// or one account+model slice) from configured rates only. Input
-// tokens include cache-read tokens in this schema, so only the
-// non-cached remainder is billed at the prompt rate (clamped at 0
-// for Claude-parsed rows that keep cache read out of input). A
-// component needs a configured price only when it was actually used;
-// an unpriced used component must not be silently billed at $0. A
-// configured rate of 0 (free tier) still counts as priced.
-func dashboardComponentCost(p dashboardPrice, input, output, cacheRead, cacheCreation int64) (float64, bool) {
+// or one account+model slice) starting from a $0.00 base: any component
+// without a configured price in model_prices (missing row, or a
+// `*_configured` flag unset) contributes $0 instead of blocking the
+// whole cost. User-directed default (v0.2.32): no model is hardcoded;
+// unpriced usage simply prices at $0 and known configured rates still
+// add on top. Input tokens include cache-read tokens in this schema,
+// so only the non-cached remainder is billed at the prompt rate
+// (clamped at 0 for Claude-parsed rows that keep cache read out of
+// input). A configured rate of 0 (free tier) is indistinguishable from
+// unpriced here, which is exactly the desired $0.00 display.
+func dashboardComponentCost(p dashboardPrice, input, output, cacheRead, cacheCreation int64) float64 {
 	uncached := float64(input - cacheRead)
 	if uncached < 0 {
 		uncached = 0
 	}
-	known := (uncached == 0 || p.promptOK) &&
-		(output == 0 || p.completionOK) &&
-		(cacheRead == 0 || p.cacheReadOK) &&
-		(cacheCreation == 0 || p.cacheCreationOK)
-	if !known {
-		return 0, false
+	cost := 0.0
+	if p.promptOK {
+		cost += uncached / 1e6 * p.prompt
 	}
-	return uncached/1e6*p.prompt +
-		float64(output)/1e6*p.completion +
-		float64(cacheRead)/1e6*p.cacheRead +
-		float64(cacheCreation)/1e6*p.cacheCreation, true
+	if p.completionOK {
+		cost += float64(output) / 1e6 * p.completion
+	}
+	if p.cacheReadOK {
+		cost += float64(cacheRead) / 1e6 * p.cacheRead
+	}
+	if p.cacheCreationOK {
+		cost += float64(cacheCreation) / 1e6 * p.cacheCreation
+	}
+	return cost
 }
 
 // dashboardReadModels aggregates usage_events by model (and provider)
@@ -395,9 +401,10 @@ func dashboardComponentCost(p dashboardPrice, input, output, cacheRead, cacheCre
 // tps_* columns): generation rates and averages use only eligible
 // rows — succeeded, not canceled, generating rows with output tokens
 // and positive latency; TTFT additionally requires a reported TTFT
-// below latency. Cost is charged only from model_prices rows flagged
-// configured, and only when every component with nonzero usage in
-// this period has a configured price; otherwise cost stays null.
+// below latency. Cost starts from a $0.00 base (see
+// dashboardComponentCost): configured model_prices rates add on top,
+// anything unpriced contributes $0 — cost is therefore always known
+// for rows with usage.
 func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
 	prices, err := dashboardLoadPrices(ctx, db)
 	if err != nil {
@@ -455,24 +462,25 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 			out := 1000 * float64(genOutput.Int64) / float64(m.GenLatencyMS)
 			m.OutputTPS = &out
 		}
-		if p, ok := dashboardPriceFor(prices, m.Model); ok {
-			if cost, known := dashboardComponentCost(p, m.Input, m.Output, m.CacheRead, m.CacheCreation); known {
-				m.Cost = &cost
-				m.CostKnown = true
-			}
-		}
+		// $0.00 base: an unpriced model/ component adds nothing, so
+		// cost is always known (never null) for aggregated rows.
+		p, _ := dashboardPriceFor(prices, m.Model)
+		cost := dashboardComponentCost(p, m.Input, m.Output, m.CacheRead, m.CacheCreation)
+		m.Cost = &cost
+		m.CostKnown = true
 		d.Models = append(d.Models, m)
 	}
 	return rows.Err()
 }
 
 // dashboardReadAccountCosts prices each account row in d.Accounts by
-// re-aggregating usage per (provider, auth_index, model) and applying
-// the same configured-price rule as the by-model table. An account's
-// cost is known only when every model slice on it is priceable;
-// otherwise it stays null (never a partial sum). Failures degrade to
-// unknown costs, never a failed dashboard; application happens only
-// after a full successful scan, so a mid-scan error leaves costs unset.
+// re-aggregating usage per (provider, auth_index, model) from a
+// $0.00 base (see dashboardComponentCost): configured rates add on
+// top, unpriced slices contribute $0, so an account total is always
+// known once any priced-or-unpriced usage was seen for it. Failures
+// degrade to unset costs, never a failed dashboard; application
+// happens only after a full successful scan, so a mid-scan error
+// leaves costs unset.
 func dashboardReadAccountCosts(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
 	prices, err := dashboardLoadPrices(ctx, db)
 	if err != nil {
@@ -487,7 +495,6 @@ func dashboardReadAccountCosts(ctx context.Context, db *sql.DB, sinceMs, untilMs
 	defer rows.Close()
 	type acctKey struct{ provider, account string }
 	sums := map[acctKey]float64{}
-	unknown := map[acctKey]bool{}
 	seen := map[acctKey]bool{}
 	for rows.Next() {
 		var provider, authIndex, model string
@@ -505,24 +512,16 @@ func dashboardReadAccountCosts(ctx context.Context, db *sql.DB, sinceMs, untilMs
 		if input == 0 && output == 0 && cacheRead == 0 && cacheCreation == 0 {
 			continue
 		}
-		p, ok := dashboardPriceFor(prices, model)
-		if !ok {
-			unknown[key] = true
-			continue
-		}
-		cost, known := dashboardComponentCost(p, input, output, cacheRead, cacheCreation)
-		if !known {
-			unknown[key] = true
-			continue
-		}
-		sums[key] += cost
+		// $0.00 base: a missing price row prices this slice at $0.
+		p, _ := dashboardPriceFor(prices, model)
+		sums[key] += dashboardComponentCost(p, input, output, cacheRead, cacheCreation)
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
 	for i := range d.Accounts {
 		key := acctKey{d.Accounts[i].Provider, d.Accounts[i].Account}
-		if seen[key] && !unknown[key] {
+		if seen[key] {
 			cost := sums[key]
 			d.Accounts[i].Cost = &cost
 			d.Accounts[i].CostKnown = true

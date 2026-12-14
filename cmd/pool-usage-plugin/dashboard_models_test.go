@@ -18,9 +18,9 @@ import (
 )
 
 // dashboard_models_test.go covers the by-model aggregation added in
-// v0.2.7: rates derived from summed columns, cost only from
-// model_prices rows flagged configured (never invented), and an empty
-// (never null) models list when the period has no usage.
+// v0.2.7: rates derived from summed columns, cost from a $0.00 base
+// plus model_prices rows flagged configured (never invented rates),
+// and an empty (never null) models list when the period has no usage.
 
 func testModelDB(t *testing.T) *sql.DB {
 	t.Helper()
@@ -79,8 +79,9 @@ func TestDashboardReadAccountCosts(t *testing.T) {
 	// plus a free model ($0 configured). Cost sums both slices.
 	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-1", 2000, 500, 1000, 0)
 	insertEventWithAccount(t, db, now-1000, "vendor/free-model:free", "codex", "acct-1", 2000, 100, 1500, 0)
-	// acct-2 (codex): one priced slice, one unpriced model -> whole
-	// account must stay unknown (never a partial sum).
+	// acct-2 (codex): one priced slice, one unpriced model. $0.00 base:
+	// the unpriced slice adds $0, so only the model-a slice prices.
+	// model-a: uncached 1000/1e6*2 + output 100/1e6*4 = 0.0024.
 	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-2", 1000, 100, 0, 0)
 	insertEventWithAccount(t, db, now-1000, "model-b", "codex", "acct-2", 500, 100, 0, 0)
 	// acct-3 (openai-compatible): priced via suffix fallback only.
@@ -105,9 +106,9 @@ func TestDashboardReadAccountCosts(t *testing.T) {
 	if d.Accounts[0].Cost == nil || !d.Accounts[0].CostKnown || math.Abs(*d.Accounts[0].Cost-0.004) > 1e-9 {
 		t.Fatalf("acct-1 cost = %v known=%v, want 0.004 true", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
 	}
-	// acct-2: unpriced model-b slice -> unknown, no partial sum.
-	if d.Accounts[1].Cost != nil || d.Accounts[1].CostKnown {
-		t.Fatalf("acct-2 cost must be null/unknown, got %v %v", d.Accounts[1].Cost, d.Accounts[1].CostKnown)
+	// acct-2: unpriced model-b slice adds $0 -> known 0.0024 (never dash).
+	if d.Accounts[1].Cost == nil || !d.Accounts[1].CostKnown || math.Abs(*d.Accounts[1].Cost-0.0024) > 1e-9 {
+		t.Fatalf("acct-2 cost = %v known=%v, want 0.0024 true", d.Accounts[1].Cost, d.Accounts[1].CostKnown)
 	}
 	// acct-3: suffix fallback to configured $0 -> known zero.
 	if d.Accounts[2].Cost == nil || *d.Accounts[2].Cost != 0 || !d.Accounts[2].CostKnown {
@@ -131,8 +132,9 @@ func TestDashboardReadAccountCostsMissingPricesTable(t *testing.T) {
 	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
 		t.Fatal(err)
 	}
-	if d.Accounts[0].Cost != nil || d.Accounts[0].CostKnown {
-		t.Fatalf("missing prices table must leave cost unknown, got %v %v", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
+	// $0.00 base: a missing prices table prices everything at $0 (known).
+	if d.Accounts[0].Cost == nil || *d.Accounts[0].Cost != 0 || !d.Accounts[0].CostKnown {
+		t.Fatalf("missing prices table must price at known $0, got %v %v", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
 	}
 }
 
@@ -148,7 +150,7 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	// carries 10 s of latency that must not dilute tok/s or averages.
 	insertEvent(t, db, now-1000, "model-a", "codex", &lat1, &ttft1, 2000, 500, 800, 0, 100, 0, 0)
 	insertEvent(t, db, now-500, "model-a", "codex", &lat2, &ttft2, 1000, 300, 200, 50, 0, 1, 0)
-	// model-b: no configured price -> cost must stay null.
+	// model-b: no price row at all -> $0.00 base, known zero (never dash).
 	insertEvent(t, db, now-1000, "model-b", "openai-compatible-ccf1", &lat1, &ttft1, 500, 100, 0, 0, 0, 0, 0)
 	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-a', 2, 4, 0, 0.5, 1, 1, 1, 1)`); err != nil {
 		t.Fatal(err)
@@ -201,8 +203,8 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 		t.Fatalf("cost = %v known=%v, want %v true", a.Cost, a.CostKnown, wantCost)
 	}
 	b := d.Models[1]
-	if b.Model != "model-b" || b.Cost != nil || b.CostKnown {
-		t.Fatalf("model-b cost must be null/unknown, got %+v", b)
+	if b.Model != "model-b" || b.Cost == nil || *b.Cost != 0 || !b.CostKnown {
+		t.Fatalf("model-b cost must be known $0 (no price row), got cost=%v known=%v (%+v)", b.Cost, b.CostKnown, b)
 	}
 	if b.GenOutput != 100 || b.GenLatencyMS != 2000 {
 		t.Fatalf("model-b gen sums = out %d latency %d, want 100/2000", b.GenOutput, b.GenLatencyMS)
@@ -213,11 +215,12 @@ func TestDashboardReadModelsCostGating(t *testing.T) {
 	db := testModelDB(t)
 	now := time.Now().UnixMilli()
 	lat, ttft := int64(1000), int64(200)
-	// model-c: price row exists but nothing flagged configured, even
-	// though rates are positive — cost must stay null, never billed.
+	// model-c: price row exists with positive rates but NO component
+	// flagged configured -> every component prices at $0 base.
+	// model-d: prompt/completion configured ($2/$4), cache-read used
+	// but unconfigured -> only the configured part prices:
+	// uncached 500/1e6*2 + output 100/1e6*4 = 0.0014, cache-read $0.
 	insertEvent(t, db, now-1000, "model-c", "codex", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
-	// model-d: prompt/completion configured, cache-read used but not
-	// configured — partial pricing must also stay null.
 	insertEvent(t, db, now-1000, "model-d", "codex", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
 	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-c', 2, 4, 1, 1, 0, 0, 0, 0), ('model-d', 2, 4, 0, 0, 1, 1, 0, 0)`); err != nil {
 		t.Fatal(err)
@@ -230,8 +233,14 @@ func TestDashboardReadModelsCostGating(t *testing.T) {
 		t.Fatalf("models = %d, want 2: %+v", len(d.Models), d.Models)
 	}
 	for _, m := range d.Models {
-		if m.Cost != nil || m.CostKnown {
-			t.Fatalf("%s cost must be null/unknown, got cost=%v known=%v", m.Model, m.Cost, m.CostKnown)
+		want := 0.0
+		if m.Model == "model-d" {
+			want = 500.0/1e6*2 + 100.0/1e6*4
+		} else if m.Model != "model-c" {
+			t.Fatalf("unexpected model %q", m.Model)
+		}
+		if m.Cost == nil || *m.Cost != want || !m.CostKnown {
+			t.Fatalf("%s cost = %v known=%v, want %v true ($0.00 base)", m.Model, m.Cost, m.CostKnown, want)
 		}
 	}
 }
