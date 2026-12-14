@@ -567,19 +567,54 @@ func dashboardReadAccountCosts(ctx context.Context, db *sql.DB, sinceMs, untilMs
 	return nil
 }
 
+// failureHint gives each failure status a plain-English meaning so
+// warnings read "HTTP 524: ... (upstream ...)" instead of collapsing
+// every 5xx into one indistinguishable line. Standard codes
+// (500-504) use their RFC 9110 names. 520-526 are unassigned in the
+// IANA registry; their meanings are Cloudflare's edge codes, so the
+// wording stays about the upstream (never asserting Cloudflare)
+// and describes only the observed failure mode. 530 is an envelope
+// (its cause arrives as a 1xxx code in the body), so it — like any
+// other unknown 5xx — stays a generic "upstream server error"; the
+// numeric code already in the warning distinguishes it.
 func failureHint(code int) string {
-	switch {
-	case code == 429:
+	switch code {
+	case 429:
 		return "upstream rate limit or quota exhausted"
-	case code == 400:
+	case 400:
 		return "request rejected as invalid"
-	case code == 401 || code == 403:
+	case 401, 403:
 		return "upstream authentication rejected"
-	case code == 404:
+	case 404:
 		return "upstream model or route not found"
-	case code >= 500:
-		return "upstream server error"
+	case 500:
+		return "upstream internal error"
+	case 501:
+		return "upstream does not implement this request"
+	case 502:
+		return "upstream sent an invalid response to the gateway"
+	case 503:
+		return "upstream temporarily unavailable (overloaded or in maintenance)"
+	case 504:
+		return "upstream gateway timed out waiting for a response"
+	case 520:
+		return "upstream returned an unknown or malformed response"
+	case 521:
+		return "upstream is down or refusing connections"
+	case 522:
+		return "timed out connecting to the upstream"
+	case 523:
+		return "upstream is unreachable"
+	case 524:
+		return "connection to the upstream succeeded, but the upstream took too long to respond"
+	case 525:
+		return "upstream SSL handshake failed"
+	case 526:
+		return "upstream SSL certificate is invalid"
 	default:
+		if code >= 500 {
+			return "upstream server error"
+		}
 		return "upstream error"
 	}
 }
