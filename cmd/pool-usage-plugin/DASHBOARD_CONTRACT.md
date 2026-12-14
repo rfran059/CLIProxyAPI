@@ -7,7 +7,7 @@ Response JSON:
 {
   "windows": [...],   // existing /quota contract, unchanged
   "summary": { "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null },
-  "accounts": [ { "provider": "...", "account": "8-hex-digest|Unattributed", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null } ],
+  "accounts": [ { "provider": "...", "account": "8-hex-digest|Unattributed", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "cache_creation_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null, "cost": N|null, "cost_known": bool } ],
   "models": [ { "model": "...", "provider": "...", "requests": N, "failed": N, "canceled": N, "total_tokens": N, "input_tokens": N, "output_tokens": N, "cache_read_tokens": N, "cache_creation_tokens": N, "reasoning_tokens": N, "success_rate": N|null, "cache_hit_rate": N|null, "avg_ttft_ms": N|null, "output_tok_s": N|null, "gen_latency_ms": N, "gen_output_tokens": N, "ttft_ms_sum": N, "ttft_rows": N, "cost": N|null, "cost_known": bool } ],
   "endpoints": [ { "endpoint": "...", "status": "..." } ],
   "issues": [ { "severity": "warn|bad", "message": "..." } ],
@@ -18,5 +18,5 @@ Response JSON:
 Rules:
 - Read-only sqlite (usage.db); /quota unchanged.
 - `models` is always an array (empty when the period has no usage or the per-model read degraded). Token sums cover all rows; tok/s is computed over eligible generation rows only, matching the core's usage_rollups_30m tps_* definitions. `gen_latency_ms`/`gen_output_tokens` are summed eligible duration/output needed to recombine tok/s when combining providers.
-- `cost` is computed only from `model_prices` rows flagged `*_configured`, and only when every used component is priced; otherwise `cost: null` and `cost_known: false`.
-- A per-model read failure degrades to an empty `models` plus a warning issue; account/summary data is unaffected.
+- `cost` is computed only from `model_prices` rows flagged `*_configured`, and only when every used component is priced; otherwise `cost: null` and `cost_known: false`. For `accounts`, every model slice on the account must be priceable — an account with any unpriced model stays unknown (no partial sums); `cache_creation_tokens` is summed for exact pricing even though the account table does not display it.
+- A per-model read failure degrades to an empty `models` plus a warning issue; account/summary data is unaffected. An account-cost failure leaves account costs unknown plus a warning; account rows are unaffected.

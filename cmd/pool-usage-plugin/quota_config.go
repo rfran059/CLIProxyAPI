@@ -431,7 +431,7 @@ func quotaReadCodexAuthFile(dir, fullPath, name string) (quotaCodexCredential, b
 // quotaBoundedAuthIndex derives the same stable index CPA would assign
 // (auth.EnsureIndex), falling back to a hash of the supplied seed when the
 // synthetic record cannot produce one. The result is validated against the
-// pool-usage ID pattern; anything else is rejected (empty).
+// pooled-usage ID pattern; anything else is rejected (empty).
 func quotaBoundedAuthIndex(synth *coreauth.Auth, fallbackSeed string) string {
 	if synth != nil {
 		if index := strings.TrimSpace(synth.EnsureIndex()); index != "" && poolUsageIDPattern.MatchString(index) {

@@ -20,7 +20,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const dashboardRoute = "/plugins/pool-usage/dashboard"
+const dashboardRoute = "/plugins/pooled-usage/dashboard"
 
 type dashboardRouteSpec struct{ Method, Path string }
 
@@ -51,6 +51,12 @@ type dashboardAccount struct {
 	Provider string `json:"provider"`
 	Account  string `json:"account"`
 	dashboardCount
+	// CacheCreation is summed only so account cost can be priced
+	// exactly (same components as the by-model table); the account
+	// table does not display it separately.
+	CacheCreation int64    `json:"cache_creation_tokens"`
+	Cost          *float64 `json:"cost"`
+	CostKnown     bool     `json:"cost_known"`
 }
 
 // dashboardModel aggregates usage per model for the same requested
@@ -169,7 +175,7 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 }
 
 func dashboardEndpoints(path string) []dashboardEndpoint {
-	result := []dashboardEndpoint{{"GET /v1/models", "Core catalog"}, {"POST /v1/chat/completions", "Core API"}, {"POST /v1/responses", "Core API"}, {"POST /v1/messages", "Core API"}, {"GET /v0/resource/plugins/pool-usage/quota", "Client key"}, {"GET /v0/management" + dashboardRoute, "Management key"}}
+	result := []dashboardEndpoint{{"GET /v1/models", "Core catalog"}, {"POST /v1/chat/completions", "Core API"}, {"POST /v1/responses", "Core API"}, {"POST /v1/messages", "Core API"}, {"GET /v0/resource/plugins/pooled-usage/quota", "Client key"}, {"GET /v0/management" + dashboardRoute, "Management key"}}
 	if _, err := quotaFileSizeWithin(path, quotaMaxConfigBytes); err != nil {
 		return result
 	}
@@ -236,7 +242,7 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	rows, err := db.QueryContext(ctx, `SELECT coalesce(provider,''),coalesce(auth_index,''),count(*),
   sum(CASE WHEN failed<>0 AND coalesce(canceled,0)=0 THEN 1 ELSE 0 END),
   sum(CASE WHEN canceled<>0 THEN 1 ELSE 0 END),coalesce(sum(total_tokens),0),
-  coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0)
+  coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),coalesce(sum(cache_creation_tokens),0)
   FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? GROUP BY 1,2 ORDER BY count(*) DESC,1,2`, cutoff.UnixMilli(), now.UnixMilli())
 	if err != nil {
 		return err
@@ -247,7 +253,7 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		var a dashboardAccount
 		var id string
 		m := &a.dashboardCount
-		if err = rows.Scan(&a.Provider, &id, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.Cache); err != nil {
+		if err = rows.Scan(&a.Provider, &id, &m.Requests, &m.Failed, &m.Canceled, &m.Tokens, &m.Input, &m.Output, &m.Cache, &a.CacheCreation); err != nil {
 			return err
 		}
 		a.Account = "Unattributed"
@@ -277,6 +283,12 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	if err := dashboardReadModels(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
 		d.Models = []dashboardModel{}
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Per-model usage is unavailable for this range. Account totals are unaffected."})
+	}
+	// Account cost is likewise optional: a failure leaves every
+	// account cost unknown (rendered as an em dash), never blanking
+	// the account table itself.
+	if err := dashboardReadAccountCosts(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
+		d.Issues = append(d.Issues, dashboardIssue{"warn", "Account costs are unavailable for this range."})
 	}
 	total.calculate()
 	d.Summary = &total
@@ -320,6 +332,63 @@ func dashboardPriceFor(prices map[string]dashboardPrice, model string) (dashboar
 	return dashboardPrice{}, false
 }
 
+// dashboardLoadPrices reads the model_prices table into a lookup map.
+// A missing table (older EasyCPA) just means no cost data; anything
+// else is an error the caller surfaces as a degraded cost view.
+func dashboardLoadPrices(ctx context.Context, db *sql.DB) (map[string]dashboardPrice, error) {
+	prices := map[string]dashboardPrice{}
+	prows, err := db.QueryContext(ctx, `SELECT model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured FROM model_prices`)
+	if err != nil {
+		if strings.Contains(err.Error(), "no such table") {
+			return prices, nil
+		}
+		return nil, err
+	}
+	defer prows.Close()
+	for prows.Next() {
+		var model string
+		var p dashboardPrice
+		var promptCfg, completionCfg, cacheReadCfg, cacheCreationCfg int
+		if err := prows.Scan(&model, &p.prompt, &p.completion, &p.cacheRead, &p.cacheCreation, &promptCfg, &completionCfg, &cacheReadCfg, &cacheCreationCfg); err != nil {
+			return nil, err
+		}
+		p.promptOK, p.completionOK, p.cacheReadOK, p.cacheCreationOK = promptCfg != 0, completionCfg != 0, cacheReadCfg != 0, cacheCreationCfg != 0
+		if model != "" {
+			prices[model] = p
+		}
+	}
+	if err := prows.Err(); err != nil {
+		return nil, err
+	}
+	return prices, nil
+}
+
+// dashboardComponentCost prices one aggregated usage group (one model,
+// or one account+model slice) from configured rates only. Input
+// tokens include cache-read tokens in this schema, so only the
+// non-cached remainder is billed at the prompt rate (clamped at 0
+// for Claude-parsed rows that keep cache read out of input). A
+// component needs a configured price only when it was actually used;
+// an unpriced used component must not be silently billed at $0. A
+// configured rate of 0 (free tier) still counts as priced.
+func dashboardComponentCost(p dashboardPrice, input, output, cacheRead, cacheCreation int64) (float64, bool) {
+	uncached := float64(input - cacheRead)
+	if uncached < 0 {
+		uncached = 0
+	}
+	known := (uncached == 0 || p.promptOK) &&
+		(output == 0 || p.completionOK) &&
+		(cacheRead == 0 || p.cacheReadOK) &&
+		(cacheCreation == 0 || p.cacheCreationOK)
+	if !known {
+		return 0, false
+	}
+	return uncached/1e6*p.prompt +
+		float64(output)/1e6*p.completion +
+		float64(cacheRead)/1e6*p.cacheRead +
+		float64(cacheCreation)/1e6*p.cacheCreation, true
+}
+
 // dashboardReadModels aggregates usage_events by model (and provider)
 // for the requested period and derives rates/cost per model. Rates
 // follow the core's own usage definitions (see the usage_rollups_30m
@@ -330,36 +399,9 @@ func dashboardPriceFor(prices map[string]dashboardPrice, model string) (dashboar
 // configured, and only when every component with nonzero usage in
 // this period has a configured price; otherwise cost stays null.
 func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
-	prices := map[string]dashboardPrice{}
-	// A missing model_prices table (older EasyCPA) just means no cost
-	// data; anything else is surfaced by the caller as a degraded
-	// per-model table, not a failed dashboard.
-	prows, err := db.QueryContext(ctx, `SELECT model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured FROM model_prices`)
+	prices, err := dashboardLoadPrices(ctx, db)
 	if err != nil {
-		if strings.Contains(err.Error(), "no such table") {
-			prows = nil
-		} else {
-			return err
-		}
-	}
-	if prows != nil {
-		defer prows.Close()
-		for prows.Next() {
-			var model string
-			var p dashboardPrice
-			var promptCfg, completionCfg, cacheReadCfg, cacheCreationCfg int
-			if err := prows.Scan(&model, &p.prompt, &p.completion, &p.cacheRead, &p.cacheCreation, &promptCfg, &completionCfg, &cacheReadCfg, &cacheCreationCfg); err != nil {
-				return err
-			}
-			p.promptOK, p.completionOK, p.cacheReadOK, p.cacheCreationOK = promptCfg != 0, completionCfg != 0, cacheReadCfg != 0, cacheCreationCfg != 0
-			if model != "" {
-				prices[model] = p
-			}
-		}
-		if err := prows.Err(); err != nil {
-			return err
-		}
-		prows.Close()
+		return err
 	}
 	rows, err := db.QueryContext(ctx, `SELECT coalesce(model,''),coalesce(provider,''),count(*),
   sum(CASE WHEN failed<>0 AND coalesce(canceled,0)=0 THEN 1 ELSE 0 END),
@@ -414,28 +456,7 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 			m.OutputTPS = &out
 		}
 		if p, ok := dashboardPriceFor(prices, m.Model); ok {
-			// Input tokens include cache-read tokens in this schema, so
-			// bill only the non-cached remainder at the prompt rate.
-			// (Claude-parsed rows keep cache read out of input_tokens;
-			// the clamp keeps those from pricing negative, at the cost
-			// of under-billing prompt tokens on such rows.)
-			uncached := float64(m.Input - m.CacheRead)
-			if uncached < 0 {
-				uncached = 0
-			}
-			// A component only needs a configured price when it was
-			// actually used in this period; an unpriced used component
-			// must not be silently billed at $0. A configured rate of 0
-			// (free tier) still counts as priced.
-			known := (uncached == 0 || p.promptOK) &&
-				(m.Output == 0 || p.completionOK) &&
-				(m.CacheRead == 0 || p.cacheReadOK) &&
-				(m.CacheCreation == 0 || p.cacheCreationOK)
-			if known {
-				cost := uncached/1e6*p.prompt +
-					float64(m.Output)/1e6*p.completion +
-					float64(m.CacheRead)/1e6*p.cacheRead +
-					float64(m.CacheCreation)/1e6*p.cacheCreation
+			if cost, known := dashboardComponentCost(p, m.Input, m.Output, m.CacheRead, m.CacheCreation); known {
 				m.Cost = &cost
 				m.CostKnown = true
 			}
@@ -443,6 +464,71 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 		d.Models = append(d.Models, m)
 	}
 	return rows.Err()
+}
+
+// dashboardReadAccountCosts prices each account row in d.Accounts by
+// re-aggregating usage per (provider, auth_index, model) and applying
+// the same configured-price rule as the by-model table. An account's
+// cost is known only when every model slice on it is priceable;
+// otherwise it stays null (never a partial sum). Failures degrade to
+// unknown costs, never a failed dashboard; application happens only
+// after a full successful scan, so a mid-scan error leaves costs unset.
+func dashboardReadAccountCosts(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
+	prices, err := dashboardLoadPrices(ctx, db)
+	if err != nil {
+		return err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT coalesce(provider,''),coalesce(auth_index,''),coalesce(model,''),
+  coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),coalesce(sum(cache_creation_tokens),0)
+  FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? GROUP BY 1,2,3`, sinceMs, untilMs)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type acctKey struct{ provider, account string }
+	sums := map[acctKey]float64{}
+	unknown := map[acctKey]bool{}
+	seen := map[acctKey]bool{}
+	for rows.Next() {
+		var provider, authIndex, model string
+		var input, output, cacheRead, cacheCreation int64
+		if err := rows.Scan(&provider, &authIndex, &model, &input, &output, &cacheRead, &cacheCreation); err != nil {
+			return err
+		}
+		account := "Unattributed"
+		if authIndex != "" {
+			digest := sha256.Sum256([]byte(authIndex))
+			account = fmt.Sprintf("%x", digest[:4])
+		}
+		key := acctKey{provider, account}
+		seen[key] = true
+		if input == 0 && output == 0 && cacheRead == 0 && cacheCreation == 0 {
+			continue
+		}
+		p, ok := dashboardPriceFor(prices, model)
+		if !ok {
+			unknown[key] = true
+			continue
+		}
+		cost, known := dashboardComponentCost(p, input, output, cacheRead, cacheCreation)
+		if !known {
+			unknown[key] = true
+			continue
+		}
+		sums[key] += cost
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range d.Accounts {
+		key := acctKey{d.Accounts[i].Provider, d.Accounts[i].Account}
+		if seen[key] && !unknown[key] {
+			cost := sums[key]
+			d.Accounts[i].Cost = &cost
+			d.Accounts[i].CostKnown = true
+		}
+	}
+	return nil
 }
 
 func failureHint(code int) string {

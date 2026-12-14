@@ -201,7 +201,7 @@ func TestPluginQuotaMethodPathBodyGuards(t *testing.T) {
 		t.Fatalf("POST status = %d, want 405", resp.StatusCode)
 	}
 	req = pluginTestRequest(pluginTestAuthHeader())
-	req.Path = "/v0/resource/plugins/pool-usage/other"
+	req.Path = "/v0/resource/plugins/pooled-usage/other"
 	if resp := servePluginQuota(context.Background(), req); resp.StatusCode != 404 {
 		t.Fatalf("wrong path status = %d, want 404", resp.StatusCode)
 	}

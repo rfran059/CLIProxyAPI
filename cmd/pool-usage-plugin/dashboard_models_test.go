@@ -4,8 +4,11 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,7 +35,7 @@ func testModelDB(t *testing.T) *sql.DB {
 		latency_ms INTEGER NOT NULL DEFAULT 0, ttft_ms INTEGER,
 		failed INTEGER NOT NULL DEFAULT 0, canceled INTEGER NOT NULL DEFAULT 0,
 		generate INTEGER NOT NULL DEFAULT 1,
-		provider TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
+		provider TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', auth_index TEXT NOT NULL DEFAULT '',
 		input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
 		reasoning_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0,
 		cache_creation_tokens INTEGER NOT NULL DEFAULT 0, total_tokens INTEGER NOT NULL DEFAULT 0)`); err != nil {
@@ -58,6 +61,78 @@ func insertEvent(t *testing.T, db *sql.DB, ts int64, model, provider string, lat
 	if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, latency_ms, ttft_ms, failed, canceled, provider, model, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_creation_tokens, total_tokens) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		ts, latency, ttftArg, failed, canceled, provider, model, input, output, reasoning, cacheRead, cacheCreation, input+output); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func insertEventWithAccount(t *testing.T, db *sql.DB, ts int64, model, provider, authIndex string, input, output, cacheRead, cacheCreation int64) {
+	t.Helper()
+	if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, latency_ms, failed, canceled, provider, model, auth_index, input_tokens, output_tokens, reasoning_tokens, cache_read_tokens, cache_creation_tokens, total_tokens) VALUES (?,0,0,0,?,?,?,?,?,0,?,?,?)`,
+		ts, provider, model, authIndex, input, output, cacheRead, cacheCreation, input+output); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDashboardReadAccountCosts(t *testing.T) {
+	db := testModelDB(t)
+	now := time.Now().UnixMilli()
+	// acct-1 (codex): model-a priced ($2 prompt / $4 completion per 1M)
+	// plus a free model ($0 configured). Cost sums both slices.
+	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-1", 2000, 500, 1000, 0)
+	insertEventWithAccount(t, db, now-1000, "vendor/free-model:free", "codex", "acct-1", 2000, 100, 1500, 0)
+	// acct-2 (codex): one priced slice, one unpriced model -> whole
+	// account must stay unknown (never a partial sum).
+	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-2", 1000, 100, 0, 0)
+	insertEventWithAccount(t, db, now-1000, "model-b", "codex", "acct-2", 500, 100, 0, 0)
+	// acct-3 (openai-compatible): priced via suffix fallback only.
+	insertEventWithAccount(t, db, now-1000, "vendor/free-model:free", "openai-compatible-x", "acct-3", 1000, 50, 500, 0)
+	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-a', 2, 4, 0, 0, 1, 1, 1, 1), ('vendor/free-model', 0, 0, 0, 0, 1, 1, 1, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	acctName := func(id string) string {
+		digest := sha256.Sum256([]byte(id))
+		return fmt.Sprintf("%x", digest[:4])
+	}
+	d := &dashboardData{Accounts: []dashboardAccount{
+		{Provider: "codex", Account: acctName("acct-1")},
+		{Provider: "codex", Account: acctName("acct-2")},
+		{Provider: "openai-compatible-x", Account: acctName("acct-3")},
+		{Provider: "codex", Account: "Unattributed"},
+	}}
+	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
+		t.Fatal(err)
+	}
+	// acct-1: model-a slice: uncached 1000/1e6*2 + 500/1e6*4 + 1000/1e6*0 = 0.004; free slice $0.
+	if d.Accounts[0].Cost == nil || !d.Accounts[0].CostKnown || math.Abs(*d.Accounts[0].Cost-0.004) > 1e-9 {
+		t.Fatalf("acct-1 cost = %v known=%v, want 0.004 true", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
+	}
+	// acct-2: unpriced model-b slice -> unknown, no partial sum.
+	if d.Accounts[1].Cost != nil || d.Accounts[1].CostKnown {
+		t.Fatalf("acct-2 cost must be null/unknown, got %v %v", d.Accounts[1].Cost, d.Accounts[1].CostKnown)
+	}
+	// acct-3: suffix fallback to configured $0 -> known zero.
+	if d.Accounts[2].Cost == nil || *d.Accounts[2].Cost != 0 || !d.Accounts[2].CostKnown {
+		t.Fatalf("acct-3 cost = %v known=%v, want 0 true", d.Accounts[2].Cost, d.Accounts[2].CostKnown)
+	}
+	// No usage rows for this digest -> untouched unknown.
+	if d.Accounts[3].Cost != nil || d.Accounts[3].CostKnown {
+		t.Fatalf("unseen account cost must stay unknown, got %v %v", d.Accounts[3].Cost, d.Accounts[3].CostKnown)
+	}
+}
+
+func TestDashboardReadAccountCostsMissingPricesTable(t *testing.T) {
+	db := testModelDB(t)
+	now := time.Now().UnixMilli()
+	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-1", 1000, 100, 0, 0)
+	if _, err := db.Exec(`DROP TABLE model_prices`); err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte("acct-1"))
+	d := &dashboardData{Accounts: []dashboardAccount{{Provider: "codex", Account: fmt.Sprintf("%x", digest[:4])}}}
+	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
+		t.Fatal(err)
+	}
+	if d.Accounts[0].Cost != nil || d.Accounts[0].CostKnown {
+		t.Fatalf("missing prices table must leave cost unknown, got %v %v", d.Accounts[0].Cost, d.Accounts[0].CostKnown)
 	}
 }
 

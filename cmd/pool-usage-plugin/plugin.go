@@ -72,9 +72,9 @@ import (
 
 const (
 	pluginQuotaResourcePath     = "/quota"
-	pluginQuotaFullResource     = "/v0/resource/plugins/pool-usage/quota"
+	pluginQuotaFullResource     = "/v0/resource/plugins/pooled-usage/quota"
 	pluginQuotaViewPath         = "/view"
-	pluginQuotaViewFullResource = "/v0/resource/plugins/pool-usage/view"
+	pluginQuotaViewFullResource = "/v0/resource/plugins/pooled-usage/view"
 	pluginQuotaCacheTTL         = 30 * time.Second
 	pluginQuotaCollectDeadline  = 8 * time.Second
 	pluginMaxLifecycleYAML      = 1 << 20
@@ -104,7 +104,7 @@ type lifecycleRequest struct {
 }
 
 // pluginInstanceSettings is the plugin-specific block under
-// plugins.configs.pool-usage. Only config_path is honored; host defaults
+// plugins.configs.pooled-usage. Only config_path is honored; host defaults
 // (enabled/priority) are added by CPA and ignored here beyond presence.
 type pluginInstanceSettings struct {
 	ConfigPath string `yaml:"config_path"`
@@ -212,8 +212,8 @@ func handlePluginMethod(method string, request []byte) ([]byte, error) {
 		return okEnvelope(managementRegistrationResponse{Routes: []dashboardRouteSpec{{Method: http.MethodGet, Path: dashboardRoute}}, Resources: []pluginapi.ResourceRoute{
 			{
 				Path:        pluginQuotaViewPath,
-				Menu:        "Pool Usage Quota",
-				Description: "Pool quota and request activity dashboard (management key required for data).",
+				Menu:        "Pooled Usage",
+				Description: "Pooled quota and request activity dashboard (management key required for data).",
 			},
 			{
 				Path:        pluginQuotaResourcePath,
@@ -231,8 +231,8 @@ func pluginRegistration() registration {
 	return registration{
 		SchemaVersion: pluginabi.SchemaVersion,
 		Metadata: pluginapi.Metadata{
-			Name:             "pool-usage",
-			Version:          "0.2.28",
+			Name:             "pooled-usage",
+			Version:          "0.2.29",
 			Author:           "local",
 			GitHubRepository: "local/unpublished",
 			ConfigFields: []pluginapi.ConfigField{{

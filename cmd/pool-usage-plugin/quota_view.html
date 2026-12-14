@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pool Usage Dashboard</title>
+<title>Pooled Usage</title>
 <style>
   /* EasyCLIProxyAPI v0.3.140 · src/styles/tokens/semantic.css */
   :root { --bg:#0b0d11;--panel:#141720;--panel-2:#1c212c;--hover:#252b38;--border:#222836;--text:#f8fafc;--muted:#9aa9bf;--accent:#f5f5f5;--on-accent:#0b0d11;--success:#6ee7b7;--danger:#f87171;--warn:#fcd34d;color-scheme:dark; }
@@ -58,7 +58,7 @@
 </head>
 <body>
 <div class="wrap">
-  <header><div class="title-row"><h1>Pool Usage Quota</h1><div id="status" class="title-status" role="status" aria-live="polite"></div></div><div class="sub">Quota coverage and request activity across your CPA accounts</div></header>
+  <header><div class="title-row"><h1>Pooled Usage</h1><div id="status" class="title-status" role="status" aria-live="polite"></div></div><div class="sub">Quota coverage and request activity across your CPA accounts</div></header>
   <div class="card" id="login">
     <div class="row">
       <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Management key" aria-label="Management key">
@@ -76,7 +76,7 @@
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
   <div class="section"><h2>Quota windows</h2><p class="sub">Combined % left per pool window; cooldown accounts have that window exhausted.</p><div id="quotaWrap"></div></div>
-  <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache.</p><div id="accountsWrap"></div></div>
+  <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache. Cost is shown only where every model on the account has a configured price.</p><div id="accountsWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Model usage</h2><button id="modelsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">One row per model for the selected period, busiest first.</p><div id="modelsWrap"></div></div>
   <div class="section"><h2>Issues</h2><div id="issuesWrap"></div></div>
   <div class="section"><h2>Endpoints and routes</h2><div id="endpointWrap"></div></div>
@@ -84,9 +84,9 @@
 <script>
 (function () {
   'use strict';
-  var STORAGE_KEY = 'cpa.pool-usage.management-key';
-  var GROUP_KEY = 'cpa.pool-usage.grouping';
-  var MODEL_GROUP_KEY = 'cpa.pool-usage.model-grouping';
+  var STORAGE_KEY = 'cpa.pooled-usage.management-key';
+  var GROUP_KEY = 'cpa.pooled-usage.grouping';
+  var MODEL_GROUP_KEY = 'cpa.pooled-usage.model-grouping';
   var key = '';
   var period = '5h';
   var grouping = 'separate';
@@ -267,7 +267,7 @@
       var groups = {}, order = [];
       r.arr.forEach(function (a) {
         a = a || {}; var raw = a.provider || 'Unknown'; var p = /^openai/i.test(raw) ? 'openai-compatible' : raw;
-        if (!groups[p]) { groups[p] = { provider: p, accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0 }; order.push(p); }
+        if (!groups[p]) { groups[p] = { provider: p, accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, cost: 0, costKnown: true }; order.push(p); }
         var g = groups[p]; g.accounts++;
         if (typeof a.requests === 'number') g.requests += a.requests;
         if (typeof a.failed === 'number') g.failed += a.failed;
@@ -276,15 +276,16 @@
         if (typeof a.input_tokens === 'number') g.input += a.input_tokens;
         if (typeof a.output_tokens === 'number') g.output += a.output_tokens;
         if (typeof a.cache_read_tokens === 'number') g.cache += a.cache_read_tokens;
+        if (a.cost_known && typeof a.cost === 'number') g.cost += a.cost; else g.costKnown = false;
       });
       rows = order.map(function (p) {
         var g = groups[p], eligible = g.requests - g.canceled;
-        return [g.provider, g.accounts + (g.accounts === 1 ? ' account' : ' accounts'), num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), tok(g.tokens), tok(g.input - g.cache), tok(g.output), tok(g.cache)];
+        return [g.provider, g.accounts + (g.accounts === 1 ? ' account' : ' accounts'), num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), tok(g.tokens), tok(g.input - g.cache), tok(g.output), tok(g.cache), g.costKnown ? money(g.cost) : '—'];
       });
     } else {
-      rows = r.arr.map(function (a) { return [a.provider || 'Unknown',a.account,num(a.requests),pct(a.success_rate),tok(a.total_tokens),tok(typeof a.input_tokens === 'number' && typeof a.cache_read_tokens === 'number' ? a.input_tokens - a.cache_read_tokens : a.input_tokens),tok(a.output_tokens),tok(a.cache_read_tokens)]; });
+      rows = r.arr.map(function (a) { return [a.provider || 'Unknown',a.account,num(a.requests),pct(a.success_rate),tok(a.total_tokens),tok(typeof a.input_tokens === 'number' && typeof a.cache_read_tokens === 'number' ? a.input_tokens - a.cache_read_tokens : a.input_tokens),tok(a.output_tokens),tok(a.cache_read_tokens),a.cost_known ? money(a.cost) : '—']; });
     }
-    accountsWrap.appendChild(makeTable(['Provider','ID','Requests','Success','Tokens','Input','Output','Cache'], rows, 2));
+    accountsWrap.appendChild(makeTable(['Provider','ID','Requests','Success','Tokens','Input','Output','Cache','Cost'], rows, 2));
   }
   function renderModels(data) {
     clear(modelsWrap);
@@ -392,7 +393,7 @@
   function load() {
     if (!key) { setStatus('Enter the management key first.', 'error'); return; }
     var seq = ++currentLoad; setStatus('Loading…');
-    var url = '/v0/management/plugins/pool-usage/dashboard?period=' + encodeURIComponent(period);
+    var url = '/v0/management/plugins/pooled-usage/dashboard?period=' + encodeURIComponent(period);
     fetch(url, { method: 'GET', headers: { 'Authorization': 'Bearer ' + key }, credentials: 'omit', redirect: 'error', cache: 'no-store' })
       .then(function (resp) {
         if (seq !== currentLoad) return null;
