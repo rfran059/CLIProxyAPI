@@ -229,9 +229,49 @@ func parseUpM(raw json.RawMessage) upModel {
 	if len(m.Input) == 0 && jsonBool(obj["enable_vision_input"]) {
 		m.Input = []string{"text", "image"}
 	}
+	if len(m.Input) == 0 || len(m.Output) == 0 {
+		ai, ao := upArchModalities(obj)
+		if len(m.Input) == 0 {
+			m.Input = ai
+		}
+		if len(m.Output) == 0 {
+			m.Output = ao
+		}
+	}
 	m.Reasoning = upReasoning(obj)
 	m.Levels = upLevels(obj)
 	return m
+}
+
+// upArchModalities reads nested gateway catalog shapes: OpenRouter-style
+// architecture.input_modalities / output_modalities arrays, and the
+// architecture.modality summary string ("text+image->text") used by
+// older list responses.
+func upArchModalities(obj map[string]json.RawMessage) (input, output []string) {
+	raw, ok := obj["architecture"]
+	if !ok {
+		return nil, nil
+	}
+	var arch map[string]json.RawMessage
+	if json.Unmarshal(raw, &arch) != nil {
+		return nil, nil
+	}
+	input = cleanStrs(jsonStrs(arch["input_modalities"]))
+	output = cleanStrs(jsonStrs(arch["output_modalities"]))
+	if len(input) == 0 || len(output) == 0 {
+		if mod := strings.TrimSpace(jsonStr(arch["modality"])); mod != "" {
+			parts := strings.SplitN(mod, "->", 2)
+			if len(parts) == 2 {
+				if len(input) == 0 {
+					input = cleanStrs(strings.Split(parts[0], "+"))
+				}
+				if len(output) == 0 {
+					output = cleanStrs(strings.Split(parts[1], "+"))
+				}
+			}
+		}
+	}
+	return input, output
 }
 func upReasoning(obj map[string]json.RawMessage) bool {
 	declared := false
@@ -242,6 +282,14 @@ func upReasoning(obj map[string]json.RawMessage) bool {
 				return true
 			}
 			declared = true
+		}
+	}
+	if !declared {
+		for _, p := range jsonStrs(obj["supported_parameters"]) {
+			switch strings.ToLower(strings.TrimSpace(p)) {
+			case "reasoning", "include_reasoning":
+				return true
+			}
 		}
 	}
 	return !declared && jsonBool(obj["enable_reason"])
