@@ -45,6 +45,35 @@ func TestUpstreamArchModalityStringOnly(t *testing.T) {
 	}
 }
 
+func TestUpstreamShapeEdgeCases(t *testing.T) {
+	// supported_parameters: case and whitespace variants.
+	for _, p := range []string{" Reasoning ", "INCLUDE_REASONING", "reasoning"} {
+		m := parseUpM([]byte(`{"id":"g/x","supported_parameters":["temperature",` + `"` + p + `"]}`))
+		if !m.Reasoning {
+			t.Fatalf("supported_parameters entry %q must set Reasoning", p)
+		}
+	}
+	// architecture present but not an object must be ignored safely.
+	for _, raw := range []string{
+		`{"id":"g/y","architecture":"openrouter"}`,
+		`{"id":"g/y","architecture":null}`,
+	} {
+		m := parseUpM([]byte(raw))
+		if m.ID != "g/y" || len(m.Input) != 0 || len(m.Output) != 0 {
+			t.Fatalf("non-object architecture must be ignored: %+v", m)
+		}
+	}
+	// input_modalities present, output_modalities absent: the summary
+	// string fills only the output side.
+	m := parseUpM([]byte(`{"id":"g/z","architecture":{"input_modalities":["text","image"],"modality":"text->text+audio"}}`))
+	if strings.Join(m.Input, ",") != "text,image" {
+		t.Fatalf("array input must win: %v", m.Input)
+	}
+	if strings.Join(m.Output, ",") != "text,audio" {
+		t.Fatalf("modality string must fill missing output: %v", m.Output)
+	}
+}
+
 func TestSyncOpenRouterShapeEndToEnd(t *testing.T) {
 	srv := nsrvT(t, func(w hw, r *http.Request) {
 		wb(w, `{"data":[{"id":"anthropic/claude-sonnet-4","name":"Anthropic: Claude Sonnet 4","context_length":200000,

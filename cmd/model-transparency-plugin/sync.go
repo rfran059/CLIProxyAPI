@@ -245,8 +245,9 @@ func parseUpM(raw json.RawMessage) upModel {
 
 // upArchModalities reads nested gateway catalog shapes: OpenRouter-style
 // architecture.input_modalities / output_modalities arrays, and the
-// architecture.modality summary string ("text+image->text") used by
-// older list responses.
+// architecture.modality summary string. Summary grammar accepted:
+// input parts joined by "+", "->", then output parts joined by "+"
+// (e.g. "text+image->text"); other separators are ignored.
 func upArchModalities(obj map[string]json.RawMessage) (input, output []string) {
 	raw, ok := obj["architecture"]
 	if !ok {
