@@ -212,10 +212,8 @@ func TestR38PerCredentialAttemptBarrier(t *testing.T) {
 		t.Fatal("second credential attempt never entered")
 	}
 	p.mu.Lock()
-	_, _, okBudget := p.viewStateLocked()
 	secrets, _, _ := p.viewStateLocked()
 	p.mu.Unlock()
-	_ = okBudget
 	found := false
 	for _, s := range secrets {
 		if s == minted {
@@ -235,13 +233,11 @@ func TestR38PerCredentialAttemptBarrier(t *testing.T) {
 
 // B2: binary group proxy with API-key override routes via proxy.
 func TestR38BinaryProxyWithOverride(t *testing.T) {
-	proxied := "r38proxiedreq"
 	var hitsProxy int32
 	proxySrv := nsrvT(t, func(w hw, r *http.Request) {
 		atomicAdd(&hitsProxy)
 		wb(w, dataBody(modelJ("auto/model-a", "Clean38")))
 	})
-	_ = proxied
 	proxyURL := "http://" + strings.TrimPrefix(proxySrv.URL, "http://")
 	enc := base64.StdEncoding.EncodeToString([]byte(proxyURL))
 	// Group proxy is binary-tagged; an api_keys override supplies the

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -141,5 +140,4 @@ func TestR44PaginationEnvelopeStrict(t *testing.T) {
 	if rep.Written || string(rd(path)) != before {
 		t.Fatalf("null has_more must never write: %+v", rep)
 	}
-	fmt.Println("r44 done")
 }

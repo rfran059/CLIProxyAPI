@@ -95,7 +95,7 @@ func TestR55CursorExemptionAmbiguity(t *testing.T) {
 			return
 		}
 		wb(w, fmt.Sprintf(`{"data":[{"id":"%s","name":%q}],"has_more":true,"last_id":%q}`,
-			cursorModel, cursorModel, cursorModel))
+			cursorModel, "Cursor55 Display", cursorModel))
 	})
 	content := "config-version: 8\napi-keys:\n    openai-compatibility:\n" +
 		"        - name: Page55\n          base-url: " + srv.URL + "\n" +
@@ -109,12 +109,19 @@ func TestR55CursorExemptionAmbiguity(t *testing.T) {
 	rep, errRun := p.runSync(ctxBG, syncOpts{})
 	found := false
 	for _, pr := range rep.Providers {
-		if pr.Upstream >= 1 {
+		if pr.Upstream >= 1 && pr.Matched >= 1 {
 			found = true
 		}
 	}
 	if !found {
 		t.Fatalf("encoded-key cursor redirect must retain models: %+v err=%v", rep, errRun)
+	}
+	live := string(rd(path))
+	if !strings.Contains(live, "display-name: Cursor55 Display") {
+		t.Fatalf("encoded-key cursor redirect must keep model metadata: %s\n%+v err=%v", live, rep, errRun)
+	}
+	if !rep.Written {
+		t.Fatalf("retained model must be written: %+v", rep)
 	}
 }
 

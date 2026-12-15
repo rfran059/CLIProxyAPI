@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -159,7 +160,9 @@ func TestR31KnownCredentialPathScoping(t *testing.T) {
 	if atomicLoad(&hitsB) != 0 {
 		t.Fatalf("refused selection must not contact ProvB, hits=%d", hitsB)
 	}
-	_ = sawPath
+	if !sawPath.Load() {
+		t.Fatal("owner provider must receive its own credential path")
+	}
 	// Clean versioned control: /v1/models with no known credential works.
 	var hitsC int32
 	srvC := nsrvT(t, func(w hw, r *http.Request) {
@@ -178,14 +181,7 @@ func TestR31KnownCredentialPathScoping(t *testing.T) {
 	}
 }
 
-type atomicBool struct{ v int32 }
-
-func (b *atomicBool) Store(x bool) {
-	if x {
-		b.v = 1
-	}
-}
-func (b *atomicBool) Load() bool { return b.v != 0 }
+type atomicBool = atomic.Bool
 
 // A4: percent-encoded known credentials mask in views; endpoints too.
 func TestR31EncodedKnownCredentialMasked(t *testing.T) {

@@ -34,20 +34,6 @@ func TestR63RedirectHopOwnership(t *testing.T) {
 		"          keys:\n            - api-key: \"" + credB + "\"\n" +
 		"          models:\n            - name: auto/model-a\n"
 	path, _ := writeProbeCfg(t, content)
-	p := &pluginState{cfg: Config{
-		ConfigPath: path, BackupKeep: 10, Fields: allF, Mode: "always",
-		ModelsPaths: map[string]string{"ProvA63": "/v1/badredir"},
-	}}
-	_, _ = p.runSync(ctxBG, syncOpts{})
-	for _, h := range hits {
-		if strings.Contains(h, credB) {
-			// The OWNER (B) may legitimately be contacted at its
-			// own paths; the forbidden hop is A dispatching to B's
-			// credential path — indistinguishable by path alone, so
-			// assert via server identity below instead.
-			break
-		}
-	}
 	// Strong form: A-only run must never reach the credential hop.
 	hits = nil
 	p2 := &pluginState{cfg: Config{

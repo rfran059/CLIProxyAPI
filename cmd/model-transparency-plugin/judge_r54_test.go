@@ -111,7 +111,7 @@ func TestR54PaginationCursorNotHarvested(t *testing.T) {
 			return
 		}
 		wb(w, fmt.Sprintf(`{"data":[{"id":"%s","name":%q}],"has_more":true,"last_id":%q}`,
-			cursorModel, cursorModel, cursorModel))
+			cursorModel, "Cursor54 Display", cursorModel))
 	})
 	content := "config-version: 8\napi-keys:\n    openai-compatibility:\n" +
 		"        - name: Page54\n          base-url: " + srv.URL + "\n" +
@@ -128,11 +128,18 @@ func TestR54PaginationCursorNotHarvested(t *testing.T) {
 	}
 	found := false
 	for _, pr := range rep.Providers {
-		if pr.Upstream >= 1 {
+		if pr.Upstream >= 1 && pr.Matched >= 1 {
 			found = true
 		}
 	}
 	if !found {
 		t.Fatalf("valid redirected models must be retained: %+v err=%v", rep, errRun)
+	}
+	live := string(rd(path))
+	if !strings.Contains(live, "display-name: Cursor54 Display") {
+		t.Fatalf("cursor-named model must survive with its metadata: %s\n%+v err=%v", live, rep, errRun)
+	}
+	if !rep.Written {
+		t.Fatalf("retained model must be written: %+v", rep)
 	}
 }

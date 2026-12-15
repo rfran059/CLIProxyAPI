@@ -137,15 +137,29 @@ func TestR42SameOriginASCII(t *testing.T) {
 			t.Errorf("sameOrigin(%q,%q)=%v want %v", tc.a, tc.b, got, tc.want)
 		}
 	}
-	// Redirect to non-ASCII host is NOT followed (same-origin false).
-	var hitsEvil int32
-	srv := nsrvT(t, func(w hw, r *http.Request) {
-		hh := r.Header.Get("Authorization")
-		_ = hh
-		wb(w, dataBody(modelJ("auto/model-a", "Clean42")))
+	// Redirect to a different origin (separate port) is NOT followed:
+	// the hop target receives no request and the run writes nothing.
+	var hitsOther int32
+	other := nsrvT(t, func(w hw, r *http.Request) {
+		atomicAdd(&hitsOther)
+		wb(w, dataBody(modelJ("auto/model-a", "CleanEvil42")))
 	})
-	_ = hitsEvil
-	_ = srv
+	srv := nsrvT(t, func(w hw, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/v1/models", http.StatusFound)
+	})
+	content := "config-version: 8\napi-keys:\n    openai-compatibility:\n" +
+		"        - name: Redir42\n          base-url: " + srv.URL + "\n" +
+		"          keys:\n            - api-key: \"k42r\"\n" +
+		"          models:\n            - name: auto/model-a\n"
+	path, _ := writeProbeCfg(t, content)
+	p := &pluginState{cfg: Config{ConfigPath: path, BackupKeep: 10, Fields: allF, Mode: "always"}}
+	rep, _ := p.runSync(ctxBG, syncOpts{})
+	if atomicLoad(&hitsOther) != 0 {
+		t.Fatalf("cross-origin redirect target was contacted: %+v", rep)
+	}
+	if rep.Written {
+		t.Fatalf("cross-origin redirect must not produce a write: %+v", rep)
+	}
 }
 
 // B1: streaming budget — over-budget page stops before materializing all.

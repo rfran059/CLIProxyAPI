@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	pluginapi "github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
@@ -62,9 +63,9 @@ func TestR27IdentityShapesUnaccounted(t *testing.T) {
 	}
 }
 
-func atomicAdd(p *int32) { *p++ }
+func atomicAdd(p *int32) { atomic.AddInt32(p, 1) }
 func atomicLoad(p *int32) int32 {
-	return *p
+	return atomic.LoadInt32(p)
 }
 
 // A4: independent harvest — alias-valued collections and BOTH
