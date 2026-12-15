@@ -1,0 +1,22 @@
+{
+  "id": "model-transparency",
+  "name": "Model Transparency",
+  "description": "Fills per-provider model metadata (display name, context length, input/output modalities, thinking levels) from each OpenAI-compatible gateway's own /v1/models into the CPA provider config, with a dry-run preview and a per-provider report.",
+  "author": "local",
+  "repository": "local/unpublished",
+  "license": "MIT",
+  "tags": [
+    "Management",
+    "Models"
+  ],
+  "locales": {
+    "en": {
+      "name": "Model Transparency",
+      "description": "Fills per-provider model metadata (display name, context length, input/output modalities, thinking levels) from each OpenAI-compatible gateway's own /v1/models into the CPA provider config, with a dry-run preview and a per-provider report."
+    },
+    "zh-CN": {
+      "name": "模型元数据同步",
+      "description": "把每个 OpenAI 兼容网关自己 /v1/models 返回的模型参数（显示名、上下文长度、输入/输出模态、思考档位）同步写回 CPA 供应商配置，支持 dry-run 预览和按供应商的运行报告。"
+    }
+  }
+}

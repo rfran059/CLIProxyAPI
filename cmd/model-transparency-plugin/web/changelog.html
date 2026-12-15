@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model Transparency</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: Inter, system-ui, sans-serif;
+      --surface: #fff;
+      --subtle: #f5f7fa;
+      --text: #19232f;
+      --muted: #536172;
+      --line: #d9dee6;
+      --accent: #1d4ed8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #171b22;
+        --subtle: #202632;
+        --text: #e9edf3;
+        --muted: #aeb9c7;
+        --line: #373f4e;
+        --accent: #a5bdff;
+      }
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--surface); color: var(--text); }
+    main { max-width: 78rem; margin: 0 auto; padding: clamp(1rem, 3vw, 2rem); }
+    form, .history-status, .history-controls, .pager { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+    h1 { margin: 0 0 1rem; font-size: 1.5rem; }
+    .history-status { margin: .75rem 0 1rem; }
+    .history-status #status { margin-inline-end: auto; }
+    .history-controls { gap: .75rem; }
+    .pager { gap: .5rem; }
+    .pager span { color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    p { margin: 0; color: var(--muted); line-height: 1.5; }
+    button, input {
+      font: inherit;
+      padding: .5rem .75rem;
+      color: inherit;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: .4rem;
+    }
+    input { width: min(100%, 18rem); }
+    button, summary { cursor: pointer; }
+    button:disabled { cursor: wait; opacity: .6; }
+    .pager button:disabled { cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    details { margin-top: .75rem; border: 1px solid var(--line); border-radius: .5rem; }
+    summary { padding: .8rem 1rem; font-weight: 600; }
+    summary time { font-variant-numeric: tabular-nums; }
+    summary span { margin-inline-start: .75rem; color: var(--muted); font-size: .875rem; font-weight: 400; }
+    .table-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
+    table { width: 100%; min-width: 37rem; table-layout: fixed; border-collapse: collapse; font-size: .875rem; }
+    th, td { padding: .65rem .75rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: var(--subtle); }
+    td { border-top: 1px solid var(--line); }
+    th:nth-child(-n+3) { width: 17%; }
+    code { font-family: "IBM Plex Mono", ui-monospace, monospace; white-space: pre-wrap; }
+    small { display: block; color: var(--muted); margin-top: .25rem; }
+  </style>
+  <script src="./changelog.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Model Transparency</h1>
+    <form id="unlock" autocomplete="off">
+      <label for="key" data-i18n="managementKey">CPA 管理密钥</label>
+      <input id="key" type="password" required>
+      <button type="submit" data-i18n="viewHistory">查看日志</button>
+    </form>
+    <div class="history-status">
+      <p id="status" role="status">输入管理密钥以查看模型元数据同步历史。</p>
+      <div class="history-controls">
+        <button id="refresh" type="button" data-i18n="refresh" hidden>刷新日志</button>
+        <nav id="pager" class="pager" data-i18n-aria-label="pagerLabel" aria-label="变更日志分页" hidden>
+          <button id="newer-page" type="button" data-i18n="newer">较新</button>
+          <span id="page-status"></span>
+          <button id="older-page" type="button" data-i18n="older">较旧</button>
+        </nav>
+      </div>
+    </div>
+    <section id="history" data-i18n-aria-label="historyLabel" aria-label="模型元数据变更记录"></section>
+  </main>
+</body>
+</html>

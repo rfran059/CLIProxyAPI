@@ -1,0 +1,7 @@
+Model Transparency is a fork of cpa-plugin-model-meta-sync v0.4.7
+(https://github.com/LIEGU0317/cpa-plugin-model-meta-sync), MIT-licensed,
+© 2026 LIEGU0317 — see LICENSE.
+A response-interceptor broadcast half ported from the local, unpublished
+model-efforts plugin (same owner; no third-party attribution) is planned for
+a later task; this scaffold contains no interceptor.
+New code © the fork maintainer.
