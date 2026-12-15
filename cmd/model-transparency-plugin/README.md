@@ -67,7 +67,8 @@ Restart the host after changing plugin config.
 
 ## Management API
 
-All under `/v0/management` (host auth as configured):
+Routes are rooted at `/v0/management` (host auth as configured), except the
+last row which is a resource endpoint at `/v0/resource/plugins/...`:
 
 | method | path | purpose |
 | --- | --- | --- |
@@ -93,7 +94,9 @@ All under `/v0/management` (host auth as configured):
 
 ## Example run
 
-With a provider at `http://127.0.0.1:20799` serving `/v1/models`:
+With a provider at `http://127.0.0.1:20799` serving `/v1/models`, a sync
+report looks like this (abbreviated — the real report also lists
+`auto/model-b` and a bare-name warning):
 
     POST /v0/management/model-transparency/sync
     {"ok":true,"written":true,"changed_fields":4,
