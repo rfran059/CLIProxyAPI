@@ -222,10 +222,11 @@ async function scenario401ThenLateDashboardAndLanguage() {
   await flush();
   assert(keyOf(env.localStorage) === 'secret-two' || env.pending.length >= 3, 'initial load should start');
   assert(env.pending.length >= 3, 'history + status + config requests should be in flight');
-  // History returns 401 -> lockUI invalidates the generation and clears the key.
+  // A transient boot-time 401 locks the UI but must not erase the remembered
+  // device credential; explicit Forget/Logout is the deletion path.
   respond(env.pending[0], 401, { ok: false });
   await flush();
-  assert(env.localStorage.getItem(KEY) === null, '401 must not leave the key persisted');
+  assert(env.localStorage.getItem(KEY) !== null, 'transient 401 must preserve the persisted key');
   assert(env.registry.unlock.hidden === false, 'UI must lock on 401');
   assert(env.registry.controls.hidden === true, 'controls must hide on 401');
   // Late status + config responses from the old generation must not render.
@@ -246,6 +247,19 @@ async function scenario401ThenLateDashboardAndLanguage() {
   await flush();
   assert(env.registry.config.hidden === true, 'language change must not render protected config');
   assert(env.registry.overview.hidden === true, 'language change must not render protected overview');
+  // A full reload after the transient 401 restores the preserved credential
+  // without asking for key re-entry.
+  const reload = boot(null, env.localStorage, null, { seedGeneration: false });
+  await flush();
+  assert(reload.registry.unlock.hidden === true, 'reload after transient 401 restores the remembered key');
+  const reloadHist = reload.pending.find((p) => p.url.includes('/changelog') && !p.done);
+  assert(!!reloadHist, 'restored session dispatches authenticated history');
+  assert(reloadHist.opts && reloadHist.opts.headers && reloadHist.opts.headers['X-Management-Key'] === 'secret-two', 'reload uses the exact remembered management key');
+  respond(reloadHist, 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+  await flush();
+  assert(reload.registry.unlock.hidden === true, 'reload remains unlocked after successful history response');
+  assert(reload.registry.controls.hidden === false, 'reload dashboard controls remain visible after successful response');
+  assert(reload.registry.remember.checked === true, 'validated restore selects Remember only after lock-protected session validation');
 }
 
 async function scenarioOld401DoesNotLockNewSession() {
@@ -1164,6 +1178,7 @@ async function scenarioDelayed401CleanupQueuedBehindNewerCommit() {
   const oldStatus = tabA.pending.find((p) => p.url.endsWith('/status') && !p.done);
   assert(!!oldStatus, 'old tab status request in flight');
   // Remove old record so tab B starts locked, then queue a newer Remember commit.
+  // A delayed 401 only locks the old tab; transient auth failures no longer queue shared deletion.
   shared.removeItem(KEY);
   const tabB = boot(null, shared);
   await flush();
@@ -1176,11 +1191,11 @@ async function scenarioDelayed401CleanupQueuedBehindNewerCommit() {
   await flush();
   respond(oldStatus, 401, { ok: false });
   await flush();
-  assert(tabB.lockQueue.length === 2, 'newer Remember commit and old 401 cleanup must both queue behind held lock, queued=' + tabB.lockQueue.length);
+  assert(tabB.lockQueue.length === 1, 'newer Remember commit queues; transient 401 does not queue shared deletion, queued=' + tabB.lockQueue.length);
   tabB.resumeLocks();
   await flush();
   const rec = recOf(shared);
-  assert(rec && rec.key === 'same-key' && rec.gen !== 'gen-old', 'old 401 cleanup must not erase newer commit queued ahead');
+  assert(rec && rec.key === 'same-key' && rec.gen !== 'gen-old', '401 lock must not erase newer commit');
   assert(tabA.registry.unlock.hidden === false, 'old tab locks itself');
   assert(tabB.registry.unlock.hidden === true, 'newer commit tab stays unlocked');
 }
@@ -1424,6 +1439,35 @@ async function scenarioConfigSaveBlocksActions() {
   env.registry.preview.listeners.click[0]({});
   await flush();
   assert(env.pending.some((p) => p.url.endsWith('/preview') && !p.done), 'Preview works after save completes');
+}
+
+async function scenarioConfigSaveAuthFailuresPreserveCredential() {
+  for (const status of [401, 403]) {
+    const shared = makeStorage({});
+    shared.setItem(KEY, 'cfg-auth-key');
+    const env = boot(null, shared);
+    await flush();
+    respond(env.pending.find((p) => p.url.includes('/changelog') && !p.done), 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+    await flush();
+    respond(env.pending.find((p) => p.url.endsWith('/status') && !p.done), 200, { ok: true, version: '0.1.0', started_at: '2026-01-01T00:00:00Z', config: {}, last_run: null });
+    respond(env.pending.find((p) => p.url.endsWith('/config') && !p.done && (!p.opts || p.opts.method !== 'POST')), 200, { ok: true, config: {}, editable: { timeout_seconds: 20 } });
+    await flush();
+    const before = shared.getItem(KEY);
+    const input = configInput(env, 'timeout_seconds');
+    input.value = '25';
+    fireInput(input);
+    env.registry['config-save'].listeners.click[0]({});
+    await flush();
+    const post = env.pending.find((p) => p.url.endsWith('/config') && !p.done && p.opts && p.opts.method === 'POST');
+    assert(!!post, status + ' config-save POST pending');
+    assert(post.opts.headers && post.opts.headers['X-Management-Key'] === 'cfg-auth-key', status + ' config-save uses exact remembered key');
+    respond(post, status, { ok: false, error: 'auth failed' });
+    await flush();
+    assert(env.registry.unlock.hidden === false, status + ' locks the active tab');
+    assert(env.registry.controls.hidden === true, status + ' hides protected controls');
+    assert(shared.getItem(KEY) === before, status + ' does not delete or rewrite the remembered credential');
+    assert(keyOf(shared) === 'cfg-auth-key', status + ' preserved credential key remains available');
+  }
 }
 
 async function scenarioOlderMarkerDuringExplicitUnlock() {
@@ -2285,9 +2329,23 @@ async function scenarioModernRecordWithoutGenerationPreservesBytes() {
   const env = boot(null, shared, null, { seedGeneration: false });
   await flush();
   assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'modern record without marker stays locked zero requests');
+  assert(env.registry.remember.checked === false, 'rejected record must not preselect Remember for a replacement key');
   assert(shared.getItem(KEY) === raw, 'modern record bytes preserved when marker missing');
   assert(shared.getItem(KEY + '.meta') === 'modern-meta', 'modern metadata preserved when marker missing');
   assert(shared.getItem(GENKEY) === null, 'no generation invented for modern record without marker');
+  // Manual unlock without a fresh Remember opt-in is memory-only and must not
+  // overwrite the rejected persisted record.
+  env.registry.remember.checked = false;
+  env.registry.key.value = 'replacement-key';
+  env.registry.unlock.listeners.submit[0]({ preventDefault() {} });
+  await flush();
+  const manualHist = env.pending.find((p) => p.url.includes('/changelog') && !p.done);
+  assert(!!manualHist, 'manual unlock dispatches history');
+  respond(manualHist, 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+  await flush();
+  assert(env.registry.unlock.hidden === true, 'memory-only manual unlock opens the dashboard');
+  assert(shared.getItem(KEY) === raw, 'manual unlock without Remember does not persist the replacement key');
+  assert(keyOf(shared) === 'modern-no-gen', 'rejected stored credential remains unchanged');
 }
 
 async function scenarioLegacyNoGenerationMarkerWriteFails() {
@@ -2506,6 +2564,7 @@ async function scenarioLegacyNoGenerationMigrationFailureThenRememberUnlock() {
   await scenarioMemoryOnlyUnlockKeepsSharedRecord();
   await scenarioReplacementAndBrowserClearEvents();
   await scenarioConfigSaveBlocksActions();
+  await scenarioConfigSaveAuthFailuresPreserveCredential();
   await scenarioOlderMarkerDuringExplicitUnlock();
   await scenarioNoLockAuthFailurePreservesLegacyRecord();
   await scenarioOlderTombstoneDoesNotMaskNewerRemoval();

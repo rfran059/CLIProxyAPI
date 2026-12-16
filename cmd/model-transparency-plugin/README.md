@@ -94,9 +94,12 @@ last row which is a resource endpoint at `/v0/resource/plugins/...`:
 ### Dashboard credential persistence
 
 The dashboard's "Remember on this device" option stores the management key
-only in browser storage, atomically as `{key, gen, unlockStartedAt, writtenAt,
-storageGeneration}` under an origin lock, paired with a separate storage
-generation marker. A legacy raw-key value saved by an older dashboard build
+only in browser localStorage, atomically as `{key, gen, unlockStartedAt,
+writtenAt, storageGeneration}` under an origin lock, paired with a separate
+storage generation marker. A transient 401/403 during startup or refresh locks
+the in-memory tab UI but does not erase the remembered device credential;
+explicit Logout/Forget and cross-tab revocation markers are the deletion
+paths. A legacy raw-key value saved by an older dashboard build
 with no generation marker is migrated under the acquired origin lock on the
 first load: an applicable revocation tombstone is checked and cleaned before
 any marker creation, otherwise the storage generation marker is written and

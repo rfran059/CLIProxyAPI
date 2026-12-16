@@ -421,19 +421,10 @@ function ownsPersistedSession(requestKey, requestGen) {
   return !!requestKey && !!requestGen && !!managementKey &&
     requestGen === activeCredentialGen && activeCredentialPersisted;
 }
-async function clearStoredCredentialIfOwned(requestKey, requestGen, owned) {
-  // Shared deletion requires a session that actually owns a persisted
-  // generation AND a successfully acquired origin lock (never no-lock fallback).
-  if (!owned) return;
-  if (typeof navigator === 'undefined' || !navigator.locks || typeof navigator.locks.request !== 'function') return;
-  try {
-    await withCredentialLock(() => {
-      if (credentialPersistenceBlocked) return;
-      if (ownsStoredGeneration(requestKey, requestGen)) removeStoredCredential();
-    });
-  } catch {
-  }
-}
+// Authentication failures lock the current in-memory UI only. A 401 during
+// startup/refresh can be transient while the embedded host/proxy is still
+// booting; the remembered device credential must survive. Explicit Logout,
+// Forget, or a cross-tab revocation marker is the only path that deletes it.
 function deleteStoredCredentialIfRevoked(marker) {
   const rec = readStoredCredential();
   if (!rec) {
@@ -1087,7 +1078,6 @@ async function saveConfig() {
     return;
   }
   const gen = authGeneration;
-  const requestGen = activeCredentialGen;
   configSeq++;
   configBusy = true;
   updateConfigButtons();
@@ -1102,12 +1092,7 @@ async function saveConfig() {
       redirect: 'error',
     });
     if (response.status === 401 || response.status === 403) {
-      if (gen === authGeneration) {
-        const rk = managementKey;
-        const owned = ownsPersistedSession(rk, requestGen);
-        lockUI(false);
-        void clearStoredCredentialIfOwned(rk, requestGen, owned);
-      }
+      if (gen === authGeneration) lockUI(false);
       return;
     }
     if (gen !== authGeneration) return;
@@ -1147,7 +1132,6 @@ function updateActionButtons() {
 }
 async function authGet(url, method = 'GET', gen = authGeneration) {
   const requestKey = managementKey;
-  const requestGen = activeCredentialGen;
   const response = await fetch(url, {
     method,
     headers: { 'X-Management-Key': requestKey },
@@ -1156,11 +1140,7 @@ async function authGet(url, method = 'GET', gen = authGeneration) {
     redirect: 'error',
   });
   if (response.status === 401 || response.status === 403) {
-    if (gen === authGeneration) {
-      const owned = ownsPersistedSession(requestKey, requestGen);
-      lockUI(false);
-      void clearStoredCredentialIfOwned(requestKey, requestGen, owned);
-    }
+    if (gen === authGeneration) lockUI(false);
     return null;
   }
   return response;
@@ -1170,7 +1150,6 @@ async function loadHistory(key, background = false, page = currentPage, force = 
   if (loading && !force) return;
   const seq = ++historySeq;
   const gen = authGeneration;
-  const requestGen = activeCredentialGen;
   setBusy(true);
   if (!background) setStatus('loading');
   try {
@@ -1182,9 +1161,7 @@ async function loadHistory(key, background = false, page = currentPage, force = 
     });
     if (gen !== authGeneration || seq !== historySeq) return;
     if (response.status === 401 || response.status === 403) {
-      const owned = ownsPersistedSession(key, requestGen);
       lockUI(false);
-      void clearStoredCredentialIfOwned(key, requestGen, owned);
       return;
     }
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
