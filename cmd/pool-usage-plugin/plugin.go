@@ -234,7 +234,7 @@ func handlePluginMethod(method string, request []byte) ([]byte, error) {
 // version does not match the dispatch Version. Bump it here ONLY and
 // rebuild via scripts/build-install-pool-usage.sh, which reads this
 // constant so filename and registration can never diverge.
-const pluginVersion = "0.2.34"
+const pluginVersion = "0.2.35"
 
 func pluginRegistration() registration {
 	return registration{
@@ -393,14 +393,17 @@ func servePluginQuota(ctx context.Context, req pluginapi.ManagementRequest) plug
 	if !okKey || !cfg.allowsClientKey(key) {
 		return quotaErrorResponse(http.StatusUnauthorized, "unauthorized")
 	}
-	windows, ok := quotaSnapshot(ctx, configPath, cfg)
+	windows, ok := quotaSnapshot(ctx, configPath, cfg, false)
 	if !ok {
 		return quotaErrorResponse(http.StatusForbidden, "forbidden")
 	}
 	return quotaOKResponse(windows)
 }
 
-func quotaSnapshot(ctx context.Context, configPath string, cfg quotaConfig) ([]poolUsageWindow, bool) {
+// quotaSnapshot returns the cached pool-quota windows when they are
+// fresh (pluginQuotaCacheTTL) unless force is set; force==true asks
+// the collector for a fresh upstream reading (dashboard refresh=1).
+func quotaSnapshot(ctx context.Context, configPath string, cfg quotaConfig, force bool) ([]poolUsageWindow, bool) {
 	pluginState.Lock()
 	defer pluginState.Unlock()
 	collect, nowFn := pluginState.collect, pluginState.now
@@ -416,7 +419,7 @@ func quotaSnapshot(ctx context.Context, configPath string, cfg quotaConfig) ([]p
 	if !pluginState.configured || pluginState.configPath != configPath {
 		return nil, false
 	}
-	if pluginState.cache != nil && nowFn().Sub(pluginState.cacheAt) < pluginQuotaCacheTTL {
+	if !force && pluginState.cache != nil && nowFn().Sub(pluginState.cacheAt) < pluginQuotaCacheTTL {
 		cp := make([]poolUsageWindow, len(pluginState.cache))
 		copy(cp, pluginState.cache)
 		return cp, true

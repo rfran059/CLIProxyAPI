@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -25,15 +26,16 @@ const dashboardRoute = "/plugins/pooled-usage/dashboard"
 type dashboardRouteSpec struct{ Method, Path string }
 
 type dashboardCount struct {
-	Requests   int64    `json:"requests"`
-	Failed     int64    `json:"failed"`
-	Canceled   int64    `json:"canceled"`
-	Tokens     int64    `json:"total_tokens"`
-	Input      int64    `json:"input_tokens"`
-	Output     int64    `json:"output_tokens"`
-	Cache      int64    `json:"cache_read_tokens"`
-	Success    *float64 `json:"success_rate"`
-	CacheShare *float64 `json:"cache_hit_rate"`
+	Requests      int64    `json:"requests"`
+	Failed        int64    `json:"failed"`
+	Canceled      int64    `json:"canceled"`
+	Tokens        int64    `json:"total_tokens"`
+	Input         int64    `json:"input_tokens"`
+	Output        int64    `json:"output_tokens"`
+	Cache         int64    `json:"cache_read_tokens"`
+	CacheCreation int64    `json:"cache_creation_tokens"`
+	Success       *float64 `json:"success_rate"`
+	CacheShare    *float64 `json:"cache_hit_rate"`
 }
 
 func (m *dashboardCount) calculate() {
@@ -110,6 +112,21 @@ type dashboardData struct {
 	Last      *time.Time          `json:"history_latest"`
 }
 
+// dashboardHistoryTime converts a saved history bound to the wire shape.
+// Go's RFC3339 JSON encoder only covers years 0001..9999; rows outside that
+// range (e.g. timestamp_ms = math.MaxInt64 in period=all) still aggregate
+// in SQL but their history bound is emitted as an explicit null instead of
+// failing the whole response serialization.
+func dashboardHistoryTime(ms int64) *time.Time {
+	const minWireMs = int64(-62135596800000) // 0001-01-01T00:00:00Z
+	const maxWireMs = int64(253402300799999) // 9999-12-31T23:59:59.999Z
+	if ms < minWireMs || ms > maxWireMs {
+		return nil
+	}
+	t := time.UnixMilli(ms).UTC()
+	return &t
+}
+
 func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementResponse {
 	// Only registered as a ManagementRoute: the core authenticates before
 	// the ABI dispatch. A resource callback cannot match this route.
@@ -122,12 +139,32 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	if hasForwardingHeaders(req.Headers) {
 		return quotaErrorResponse(403, "forbidden")
 	}
+	// refresh=1 (the dashboard Refresh data button) bypasses the
+	// short quota-snapshot cache so the button fetches fresh upstream
+	// quota state instead of a snapshot collected moments ago.
+	// Validate refresh before period so an invalid refresh value is
+	// reported as bad_request regardless of the selected period.
+	refreshValues := req.Query["refresh"]
+	force := false
+	if len(refreshValues) > 1 {
+		return quotaErrorResponse(400, "bad_request")
+	}
+	if len(refreshValues) == 1 {
+		if refreshValues[0] != "1" {
+			return quotaErrorResponse(400, "bad_request")
+		}
+		force = true
+	}
 	period := req.Query.Get("period")
 	if period == "" {
 		period = "1d"
 	}
 	ranges := map[string]time.Duration{"5h": 5 * time.Hour, "1d": 24 * time.Hour, "1w": 7 * 24 * time.Hour, "1mo": 30 * 24 * time.Hour}
 	span, ok := ranges[period]
+	if period == "all" {
+		// "all" is the entire saved history: span 0 means no cutoff.
+		span, ok = 0, true
+	}
 	if !ok || len(req.Query["period"]) > 1 {
 		return quotaErrorResponse(400, "invalid_period")
 	}
@@ -141,7 +178,7 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	if err != nil || !cfg.loopback {
 		return quotaErrorResponse(403, "forbidden")
 	}
-	windows, ok := quotaSnapshot(context.Background(), path, cfg)
+	windows, ok := quotaSnapshot(context.Background(), path, cfg, force)
 	if !ok {
 		return quotaErrorResponse(403, "forbidden")
 	}
@@ -210,6 +247,19 @@ func dashboardEndpoints(path string) []dashboardEndpoint {
 	return result
 }
 
+// dashboardQuerier is implemented by both *sql.DB and *sql.Tx. The
+// dashboard passes its read transaction so bounds, totals, models, costs
+// and failure counts all observe the same database snapshot.
+type dashboardQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// dashboardBoundsSnapshotHook is nil in production. Tests set it to commit
+// a concurrent event between the bounds statement and the aggregate
+// statements, proving both sides read the same transaction snapshot.
+var dashboardBoundsSnapshotHook func()
+
 func dashboardReadHistory(ctx context.Context, path string, now time.Time, span time.Duration, d *dashboardData) error {
 	st, err := os.Lstat(path)
 	if err != nil {
@@ -229,23 +279,50 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	var first, last sql.NullInt64
-	if err = db.QueryRowContext(ctx, "SELECT min(timestamp_ms),max(timestamp_ms) FROM usage_events").Scan(&first, &last); err != nil {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
 		return err
 	}
-	cutoff := now.Add(-span)
-	if first.Valid {
-		a, b := time.UnixMilli(first.Int64), time.UnixMilli(last.Int64)
-		d.First, d.Last = &a, &b
+	defer func() { _ = tx.Rollback() }()
+	var first, last sql.NullInt64
+	boundsQuery := "SELECT min(timestamp_ms),max(timestamp_ms) FROM usage_events"
+	if span <= 0 {
+		// "all" reports the bounds of its aggregated range only: rows before
+		// the epoch-zero cutoff are excluded from totals and therefore from
+		// the reported history bounds too.
+		boundsQuery += " WHERE timestamp_ms >= 0"
 	}
-	if !first.Valid || first.Int64 > cutoff.UnixMilli() {
+	if err = tx.QueryRowContext(ctx, boundsQuery).Scan(&first, &last); err != nil {
+		return err
+	}
+	if dashboardBoundsSnapshotHook != nil {
+		dashboardBoundsSnapshotHook()
+	}
+	// span 0 is the "all" period: every saved row counts, so there is
+	// no lower cutoff (epoch 0) and no upper bound (MaxInt64: a row
+	// dated ahead of this clock is still saved history). No coverage
+	// warning applies because coverage is complete from the first row.
+	since := now.Add(-span)
+	untilMs := now.UnixMilli()
+	if span <= 0 {
+		since = time.Unix(0, 0)
+		untilMs = math.MaxInt64
+	}
+	sinceMs := since.UnixMilli()
+	if first.Valid {
+		d.First = dashboardHistoryTime(first.Int64)
+	}
+	if last.Valid {
+		d.Last = dashboardHistoryTime(last.Int64)
+	}
+	if span > 0 && (!first.Valid || first.Int64 > sinceMs) {
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Saved history does not cover the full selected range; older requests may be missing from the totals."})
 	}
-	rows, err := db.QueryContext(ctx, `SELECT coalesce(provider,''),coalesce(auth_index,''),count(*),
+	rows, err := tx.QueryContext(ctx, `SELECT coalesce(provider,''),coalesce(auth_index,''),count(*),
   sum(CASE WHEN failed<>0 AND coalesce(canceled,0)=0 THEN 1 ELSE 0 END),
   sum(CASE WHEN canceled<>0 THEN 1 ELSE 0 END),coalesce(sum(total_tokens),0),
   coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),coalesce(sum(cache_creation_tokens),0)
-  FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? GROUP BY 1,2 ORDER BY count(*) DESC,1,2`, cutoff.UnixMilli(), now.UnixMilli())
+  FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? GROUP BY 1,2 ORDER BY count(*) DESC,1,2`, sinceMs, untilMs)
 	if err != nil {
 		return err
 	}
@@ -270,6 +347,7 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		total.Input += m.Input
 		total.Output += m.Output
 		total.Cache += m.Cache
+		total.CacheCreation += a.CacheCreation
 		m.calculate()
 		if len(d.Accounts) < 250 {
 			d.Accounts = append(d.Accounts, a)
@@ -282,19 +360,19 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	// The by-model table is a newer, optional view: a failure here
 	// (e.g. an older usage.db without model_prices) must degrade to an
 	// empty table plus a warning, never blank the account/summary data.
-	if err := dashboardReadModels(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
+	if err := dashboardReadModels(ctx, tx, sinceMs, untilMs, d); err != nil {
 		d.Models = []dashboardModel{}
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Per-model usage is unavailable for this range. Account totals are unaffected."})
 	}
 	// Account cost is likewise optional: a failure leaves every
 	// account cost unset (rendered as an em dash), never blanking
 	// the account table itself.
-	if err := dashboardReadAccountCosts(ctx, db, cutoff.UnixMilli(), now.UnixMilli(), d); err != nil {
+	if err := dashboardReadAccountCosts(ctx, tx, sinceMs, untilMs, d); err != nil {
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Account costs are unavailable for this range."})
 	}
 	total.calculate()
 	d.Summary = &total
-	issues, err := db.QueryContext(ctx, `SELECT failure_status,count(*) FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND failed<>0 AND coalesce(canceled,0)=0 AND failure_status>0 GROUP BY 1 ORDER BY count(*) DESC LIMIT 8`, cutoff.UnixMilli(), now.UnixMilli())
+	issues, err := tx.QueryContext(ctx, `SELECT failure_status,count(*) FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND failed<>0 AND coalesce(canceled,0)=0 AND failure_status>0 GROUP BY 1 ORDER BY count(*) DESC LIMIT 8`, sinceMs, untilMs)
 	if err != nil {
 		return err
 	}
@@ -308,7 +386,10 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 			d.Issues = append(d.Issues, dashboardIssue{"warn", fmt.Sprintf("HTTP %d: %d failed requests in this range (%s).", code, n, failureHint(code))})
 		}
 	}
-	return issues.Err()
+	if err = issues.Err(); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // dashboardPrice is one model_prices row: per-1M rates plus which of
@@ -337,7 +418,7 @@ func dashboardPriceFor(prices map[string]dashboardPrice, model string) (dashboar
 // dashboardLoadPrices reads the model_prices table into a lookup map.
 // A missing table (older EasyCPA) just means no cost data; anything
 // else is an error the caller surfaces as a degraded cost view.
-func dashboardLoadPrices(ctx context.Context, db *sql.DB) (map[string]dashboardPrice, error) {
+func dashboardLoadPrices(ctx context.Context, db dashboardQuerier) (map[string]dashboardPrice, error) {
 	prices := map[string]dashboardPrice{}
 	prows, err := db.QueryContext(ctx, `SELECT model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured FROM model_prices`)
 	if err != nil {
@@ -432,7 +513,7 @@ func dashboardCostDefined(p dashboardPrice, found bool, model string, input, out
 // dashboardComponentCost): configured model_prices rates add on top,
 // anything unpriced contributes $0 — cost is therefore always known
 // for rows with usage.
-func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
+func dashboardReadModels(ctx context.Context, db dashboardQuerier, sinceMs, untilMs int64, d *dashboardData) error {
 	prices, err := dashboardLoadPrices(ctx, db)
 	if err != nil {
 		return err
@@ -511,7 +592,7 @@ func dashboardReadModels(ctx context.Context, db *sql.DB, sinceMs, untilMs int64
 // degrade to unset costs, never a failed dashboard; application
 // happens only after a full successful scan, so a mid-scan error
 // leaves costs unset.
-func dashboardReadAccountCosts(ctx context.Context, db *sql.DB, sinceMs, untilMs int64, d *dashboardData) error {
+func dashboardReadAccountCosts(ctx context.Context, db dashboardQuerier, sinceMs, untilMs int64, d *dashboardData) error {
 	prices, err := dashboardLoadPrices(ctx, db)
 	if err != nil {
 		return err

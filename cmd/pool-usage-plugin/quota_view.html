@@ -33,8 +33,8 @@
   .pill.ok{color:var(--accent);border-color:var(--accent)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--danger);border-color:var(--danger)}
 
   [hidden]{display:none!important} .section{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem;overflow-x:auto}.section th,.section td{border:0;border-bottom:1px solid var(--border);padding:.65rem .5rem;text-align:left}.section .numeric{text-align:right;font-variant-numeric:tabular-nums}.section li+li{margin-top:.45rem}.section .pill{margin-right:.55rem}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .metrics{--tile:72px;display:grid;grid-template-columns:var(--tile) repeat(4,minmax(0,1fr)) var(--tile);align-items:stretch;gap:8px;margin:12px 0 4px}.metrics.sticky{position:sticky;top:0;z-index:20;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}
-  @media(max-width:650px){.metrics{--tile:54px;grid-template-columns:var(--tile) repeat(2,minmax(0,1fr)) var(--tile)}.metrics .stat:nth-of-type(3){grid-column:2}.metrics .stat:nth-of-type(4){grid-column:3}.metrics .logout{grid-column:4;grid-row:2}.stat .label{letter-spacing:0;font-size:.65rem}}
+  .metrics{--tile:72px;display:grid;grid-template-columns:var(--tile) var(--tile) repeat(4,minmax(0,1fr)) var(--tile);align-items:stretch;gap:8px;margin:12px 0 4px}.metrics.sticky{position:sticky;top:0;z-index:20;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile select:disabled{opacity:.5;cursor:not-allowed}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}.tile.refresh .tile-label{font-size:11px;line-height:1.15}
+  @media(max-width:650px){.metrics{--tile:54px;grid-template-columns:var(--tile) var(--tile) repeat(2,minmax(0,1fr)) var(--tile)}.metrics .stat:nth-of-type(3){grid-column:3}.metrics .stat:nth-of-type(4){grid-column:4}.metrics .logout{grid-column:5;grid-row:2}.stat .label{letter-spacing:0;font-size:.65rem}}
   /* EasyCLIProxyAPI v0.3.140 · styles.css, tokens/base.css, usage-page.css, ui-refinements.css */
   body{font-family:'Inter','Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Noto Sans','Noto Sans SC',sans-serif;font-size:14px;line-height:1.6}
   h1{font-size:24px;font-weight:600;line-height:1.35}.section h2{font-size:16px;font-weight:600;line-height:1.35}
@@ -67,7 +67,8 @@
     <label class="remember"><input id="remember" type="checkbox"> Remember on this device · trusted browsers only</label>
   </div>
   <div id="summary" class="metrics sticky" hidden>
-    <label class="tile period-control"><select id="period" aria-label="Usage period"><option value="5h">5 hr</option><option value="1d">24 hr</option><option value="1w">7 d</option><option value="1mo">1 mo</option></select><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></label>
+    <button id="refresh" type="button" class="tile refresh" aria-label="Refresh data" title="Refresh data"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg><span class="tile-label">Refresh data</span></button>
+    <label class="tile period-control"><select id="period" aria-label="Usage period"><option value="5h">5 hr</option><option value="1d">24 hr</option><option value="1w">7 d</option><option value="1mo">1 mo</option><option value="all">All</option></select><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></label>
     <div class="stat"><div class="label">Requests</div><div id="requests" class="value">—</div></div>
     <div class="stat"><div class="label">Tokens</div><div id="tokens" class="value">—</div></div>
     <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage <span>(Weekly)</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
@@ -88,6 +89,7 @@
   var MODEL_GROUP_KEY = 'cpa.pooled-usage.model-grouping';
   var key = '';
   var period = '5h';
+  var renderedPeriod = period;
   var grouping = 'separate';
   var modelGrouping = 'separate';
   var lastData = null;
@@ -95,6 +97,7 @@
   var unlockBtn = document.getElementById('unlock');
   var login = document.getElementById('login');
   var periodControl = document.getElementById('period');
+  var refreshBtn = document.getElementById('refresh');
   var forgetBtn = document.getElementById('forget');
   var rememberCb = document.getElementById('remember');
   var statusEl = document.getElementById('status');
@@ -157,32 +160,36 @@
     rows.forEach(function (r) { var tr = el('tr'); r.forEach(function (c, i) { tr.appendChild(el('td', { class:column(i), text: String(c) })); }); tbody.appendChild(tr); });
     return el('table', null, [thead, tbody]);
   }
-  function renderSummary(data) {
+  function summaryValues(data) {
     data = data || {};
-    document.getElementById('requests').textContent = num(data.requests);
-    document.getElementById('tokens').textContent = tok(data.total_tokens);
+    return { requests: num(data.requests), tokens: tok(data.total_tokens) };
   }
   function meterFillPercent(used) {
     var p = Number.isFinite(used) ? Math.min(100, Math.max(0, used)) : 0;
     return (100 / Math.max(p, 0.0001) * 100) + '% 100%';
   }
-  function renderUsageTile(windows, vendor, windowKey, windowLabel, id) {
-    var card = document.getElementById(id);
-    var value = card.querySelector('.value');
-    var meter = card.querySelector('meter');
+  // Builders compute display state without touching the live DOM; apply
+  // functions commit it only after every section has been built.
+  function usageTileState(windows, vendor, windowKey, windowLabel, id) {
     var w = (Array.isArray(windows) ? windows : []).find(function (row) { return row && row.vendor === vendor && row.window === windowKey; });
     var used = w && w.reported > 0 && w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
     if (!Number.isFinite(used)) {
-      value.textContent = '—'; card.title = windowLabel + ' quota not reported'; meter.hidden = true; meter.value = 0; return;
+      return { id: id, text: '—', title: windowLabel + ' quota not reported', hidden: true, value: 0, fill: null, aria: null };
     }
     var partial = w.reported < w.accounts;
     var displayed = used.toFixed(1).replace(/\.0$/, '') + '%';
-    value.textContent = displayed + (partial ? '*' : '');
-    card.title = displayed + ' of ' + windowLabel.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
-    meter.value = Math.min(100, used);
-    meter.style.setProperty('--fill-size', meterFillPercent(used));
-    meter.setAttribute('aria-valuetext', card.title);
-    meter.hidden = false;
+    var title = displayed + ' of ' + windowLabel.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
+    return { id: id, text: displayed + (partial ? '*' : ''), title: title, hidden: false, value: Math.min(100, used), fill: meterFillPercent(used), aria: title };
+  }
+  function applyUsageTile(state) {
+    var card = document.getElementById(state.id);
+    card.querySelector('.value').textContent = state.text;
+    card.title = state.title;
+    var meter = card.querySelector('meter');
+    meter.hidden = state.hidden;
+    meter.value = state.value;
+    if (state.fill !== null) meter.style.setProperty('--fill-size', state.fill);
+    if (state.aria !== null) meter.setAttribute('aria-valuetext', state.aria);
   }
   function findArray(data, names) {
     if (!data || typeof data !== 'object') return null;
@@ -190,10 +197,11 @@
     for (var key in data) { if (data[key] && typeof data[key] === 'object' && !Array.isArray(data[key])) { var r = findArray(data[key], names); if (r) return r; } }
     return null;
   }
-  function renderQuota(data) {
-    clear(quotaWrap);
+  function renderQuota(data, wrap) {
+    wrap = wrap || quotaWrap;
+    clear(wrap);
     var r = findArray(data, ['windows', 'quota', 'quotas', 'limits']);
-    if (!r) { quotaWrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
+    if (!r) { wrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
     var vendors = ['Codex', 'CommandCode'];
     var columns = [['5h', '5h'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
     var byKey = {};
@@ -206,7 +214,7 @@
     var presentVendors = vendors.filter(function (v) {
       return columns.some(function (c) { return byKey[v + '|' + c[0]]; });
     });
-    if (presentVendors.length === 0) { quotaWrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
+    if (presentVendors.length === 0) { wrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
     var thead = el('thead', null, [el('tr', null, [el('th', { scope: 'col', text: 'Pool' })].concat(columns.map(function (c) { return el('th', { scope: 'col', text: c[1] }); })))]);
     var tbody = el('tbody');
     presentVendors.forEach(function (vendor) {
@@ -259,12 +267,13 @@
       tbody.appendChild(tr);
     });
     var table = el('table', { class: 'quota-table' }, [thead, tbody]);
-    quotaWrap.appendChild(table);
+    wrap.appendChild(table);
   }
-  function renderAccounts(data) {
-    clear(accountsWrap);
+  function renderAccounts(data, wrap) {
+    wrap = wrap || accountsWrap;
+    clear(wrap);
     var r = findArray(data, ['accounts', 'account_usage', 'per_account', 'requests']);
-    if (!r) { accountsWrap.appendChild(el('div', { class: 'empty', text: 'No account breakdown in response.' })); return; }
+    if (!r) { wrap.appendChild(el('div', { class: 'empty', text: 'No account breakdown in response.' })); return; }
     var rows;
     if (grouping === 'combined') {
       var groups = {}, order = [];
@@ -288,12 +297,13 @@
     } else {
       rows = r.arr.map(function (a) { return [a.provider || 'Unknown',a.account,num(a.requests),pct(a.success_rate),tok(a.total_tokens),tok(typeof a.input_tokens === 'number' && typeof a.cache_read_tokens === 'number' ? a.input_tokens - a.cache_read_tokens : a.input_tokens),tok(a.output_tokens),tok(a.cache_read_tokens),costCell(a.cost_known, a.cost_defined, a.cost)]; });
     }
-    accountsWrap.appendChild(makeTable(['Provider','ID','Requests','Success','Tokens','Input','Output','Cache','Cost'], rows, 2));
+    wrap.appendChild(makeTable(['Provider','ID','Requests','Success','Tokens','Input','Output','Cache','Cost'], rows, 2));
   }
-  function renderModels(data) {
-    clear(modelsWrap);
+  function renderModels(data, wrap) {
+    wrap = wrap || modelsWrap;
+    clear(wrap);
     var r = findArray(data, ['models', 'model_usage', 'per_model']);
-    if (!r) { modelsWrap.appendChild(el('div', { class: 'empty', text: 'No per-model breakdown in response.' })); return; }
+    if (!r) { wrap.appendChild(el('div', { class: 'empty', text: 'No per-model breakdown in response.' })); return; }
     function modelRow(m) {
       var uncached = typeof m.input_tokens === 'number' && typeof m.cache_read_tokens === 'number' ? Math.max(0, m.input_tokens - m.cache_read_tokens) : m.input_tokens;
       return [m.model || 'Unknown', m.provider || '—', num(m.requests), pct(m.success_rate), tok(m.total_tokens), tok(uncached), tok(m.output_tokens), tok(m.cache_read_tokens), rate(m.output_tok_s), ms(m.avg_ttft_ms), tok(m.reasoning_tokens), costCell(m.cost_known, m.cost_defined, m.cost)];
@@ -329,12 +339,13 @@
     } else {
       rows = r.arr.map(function (m) { return modelRow(m || {}); });
     }
-    modelsWrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Reasoning','Cost'], rows, 2));
+    wrap.appendChild(makeTable(['Model','Provider','Requests','Success','Tokens','Input','Output','Cache','Tok/s','Avg TTFT','Reasoning','Cost'], rows, 2));
   }
-  function renderIssues(data) {
-    clear(issuesWrap);
+  function renderIssues(data, wrap) {
+    wrap = wrap || issuesWrap;
+    clear(wrap);
     var r = findArray(data, ['issues', 'problems', 'errors', 'warnings', 'significant_issues']);
-    if (!r || r.arr.length === 0) { issuesWrap.appendChild(el('div', { class: 'empty', text: 'No issues reported.' })); return; }
+    if (!r || r.arr.length === 0) { wrap.appendChild(el('div', { class: 'empty', text: 'No issues reported.' })); return; }
     var list = el('ul');
     r.arr.forEach(function (it) {
       var text = (typeof it === 'string') ? it : (it.message || it.detail || JSON.stringify(it));
@@ -345,12 +356,70 @@
       }
       list.appendChild(li);
     });
-    issuesWrap.appendChild(list);
+    wrap.appendChild(list);
+  }
+  var nativeReplaceChildren = Element.prototype.replaceChildren;
+  function replaceChildrenWith(node, children) { node.replaceChildren.apply(node, children); }
+  function tileSnapshot(id) {
+    var card = document.getElementById(id), v = card.querySelector('.value'), m = card.querySelector('meter');
+    return { id: id, text: v.textContent, title: card.title, hidden: m.hidden, value: m.value, fill: m.style.getPropertyValue('--fill-size'), aria: m.getAttribute('aria-valuetext') };
+  }
+  function tileRestore(s) {
+    var card = document.getElementById(s.id), m = card.querySelector('meter');
+    card.querySelector('.value').textContent = s.text; card.title = s.title;
+    m.hidden = s.hidden; m.value = s.value;
+    if (s.fill) m.style.setProperty('--fill-size', s.fill); else m.style.removeProperty('--fill-size');
+    if (s.aria === null) m.removeAttribute('aria-valuetext'); else m.setAttribute('aria-valuetext', s.aria);
   }
   function renderAll(data) {
-    lastData = data;
-    renderSummary(data.summary); renderUsageTile(data.windows, 'Codex', 'weekly', 'Weekly', 'codex-weekly'); renderUsageTile(data.windows, 'CommandCode', 'monthly', 'Monthly', 'commandcode-monthly'); renderQuota(data); renderAccounts(data); renderModels(data); renderIssues(data);
-    clear(endpointWrap); endpointWrap.appendChild(makeTable(['Endpoint or route','Access'],(data.endpoints || []).map(function (x) { return [x.endpoint,x.status]; })));
+    // Build every replacement section off-DOM first. If any builder throws,
+    // the live panels, summary tiles and lastData are still the previous view.
+    var nextQuota = el('div'), nextAccounts = el('div'), nextModels = el('div'), nextIssues = el('div'), nextEndpoints = el('div');
+    renderQuota(data, nextQuota);
+    renderAccounts(data, nextAccounts);
+    renderModels(data, nextModels);
+    renderIssues(data, nextIssues);
+    nextEndpoints.appendChild(makeTable(['Endpoint or route','Access'], (data.endpoints || []).map(function (x) { return [x.endpoint, x.status]; })));
+    var summary = summaryValues(data.summary);
+    var tiles = [
+      usageTileState(data.windows, 'Codex', 'weekly', 'Weekly', 'codex-weekly'),
+      usageTileState(data.windows, 'CommandCode', 'monthly', 'Monthly', 'commandcode-monthly')
+    ];
+    // Snapshot live state, then commit and roll every mutation back if any
+    // step of the commit throws.
+    var snap = {
+      quota: Array.prototype.slice.call(quotaWrap.childNodes),
+      accounts: Array.prototype.slice.call(accountsWrap.childNodes),
+      models: Array.prototype.slice.call(modelsWrap.childNodes),
+      issues: Array.prototype.slice.call(issuesWrap.childNodes),
+      endpoints: Array.prototype.slice.call(endpointWrap.childNodes),
+      requests: document.getElementById('requests').textContent,
+      tokens: document.getElementById('tokens').textContent,
+      tiles: [tileSnapshot('codex-weekly'), tileSnapshot('commandcode-monthly')],
+      lastData: lastData
+    };
+    try {
+      document.getElementById('requests').textContent = summary.requests;
+      document.getElementById('tokens').textContent = summary.tokens;
+      tiles.forEach(applyUsageTile);
+      replaceChildrenWith(quotaWrap, Array.prototype.slice.call(nextQuota.childNodes));
+      replaceChildrenWith(accountsWrap, Array.prototype.slice.call(nextAccounts.childNodes));
+      replaceChildrenWith(modelsWrap, Array.prototype.slice.call(nextModels.childNodes));
+      replaceChildrenWith(issuesWrap, Array.prototype.slice.call(nextIssues.childNodes));
+      replaceChildrenWith(endpointWrap, Array.prototype.slice.call(nextEndpoints.childNodes));
+      lastData = data;
+    } catch (err) {
+      document.getElementById('requests').textContent = snap.requests;
+      document.getElementById('tokens').textContent = snap.tokens;
+      snap.tiles.forEach(tileRestore);
+      nativeReplaceChildren.apply(quotaWrap, snap.quota);
+      nativeReplaceChildren.apply(accountsWrap, snap.accounts);
+      nativeReplaceChildren.apply(modelsWrap, snap.models);
+      nativeReplaceChildren.apply(issuesWrap, snap.issues);
+      nativeReplaceChildren.apply(endpointWrap, snap.endpoints);
+      lastData = snap.lastData;
+      throw err;
+    }
   }
   function renderGrouping() {
     groupButtons.forEach(function (b) {
@@ -379,11 +448,65 @@
   groupButtons.forEach(function (b) { b.addEventListener('click', toggleGrouping); });
   if (modelGroupButton) modelGroupButton.addEventListener('click', toggleModelGrouping);
   renderGrouping();
+  // A dashboard payload must match the response contract: supported
+  // period, summary an object with numeric counts (or null when history
+  // degraded), and arrays whose entries carry the fields the panels
+  // render. Anything else is an unexpected response, not success.
+  function dashObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function dashNum(v) { return typeof v === 'number' && isFinite(v); }
+  function dashOptNum(v) { return v === null || dashNum(v); }
+  function dashNums(o, keys) { return keys.every(function (k) { return dashNum(o[k]); }); }
+  function dashUTC(v) {
+    if (v === null) return true;
+    if (typeof v !== 'string') return false;
+    var m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/.exec(v);
+    if (!m) return false;
+    var y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]), h = Number(m[4]), mi = Number(m[5]), s = Number(m[6]);
+    if (y < 1 || y > 9999 || mo < 1 || mo > 12 || h > 23 || mi > 59 || s > 59) return false;
+    var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+    return d >= 1 && d <= days;
+  }
+  function validDashboard(data) {
+    if (!dashObj(data)) return false;
+    if (['5h', '1d', '1w', '1mo', 'all'].indexOf(data.period) < 0) return false;
+    if (!dashUTC(data.history_start) || !dashUTC(data.history_latest)) return false;
+    if (data.summary !== null && !(dashObj(data.summary) &&
+      dashNums(data.summary, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens']) &&
+      dashOptNum(data.summary.success_rate) && dashOptNum(data.summary.cache_hit_rate))) return false;
+    if (!['windows', 'accounts', 'models', 'issues', 'endpoints'].every(function (k) { return Array.isArray(data[k]); })) return false;
+    return data.windows.every(function (w) {
+      return dashObj(w) && typeof w.vendor === 'string' && typeof w.window === 'string' &&
+        dashNums(w, ['used', 'capacity', 'reported', 'accounts', 'cooldown_accounts']);
+    }) && data.accounts.every(function (a) {
+      return dashObj(a) && typeof a.provider === 'string' && typeof a.account === 'string' &&
+        dashNums(a, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens']) &&
+        dashOptNum(a.success_rate) && dashOptNum(a.cache_hit_rate) &&
+        typeof a.cost_known === 'boolean' && typeof a.cost_defined === 'boolean' && dashOptNum(a.cost);
+    }) && data.models.every(function (m) {
+      return dashObj(m) && typeof m.model === 'string' && typeof m.provider === 'string' &&
+        dashNums(m, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'reasoning_tokens', 'gen_latency_ms', 'gen_output_tokens', 'ttft_ms_sum', 'ttft_rows']) &&
+        dashOptNum(m.success_rate) && dashOptNum(m.cache_hit_rate) && dashOptNum(m.avg_ttft_ms) && dashOptNum(m.output_tok_s) &&
+        typeof m.cost_known === 'boolean' && typeof m.cost_defined === 'boolean' && dashOptNum(m.cost);
+    }) && data.issues.every(function (it) {
+      return dashObj(it) && typeof it.severity === 'string' && typeof it.message === 'string';
+    }) && data.endpoints.every(function (e) {
+      return dashObj(e) && typeof e.endpoint === 'string' && typeof e.status === 'string';
+    });
+  }
+  // On a failed load, keep the selector honest: revert it to the period
+  // of the data still on screen instead of leaving new period + old rows.
+  function restorePeriod() { period = renderedPeriod; periodControl.value = renderedPeriod; }
   function lock() {
-    key = ''; input.value = ''; login.hidden = false; unlockBtn.disabled = false;
+    restorePeriod();
+    key = ''; input.value = ''; login.hidden = false; unlockBtn.disabled = false; setBusy(false);
     currentLoad++; summaryEl.hidden = true; clear(quotaWrap); clear(accountsWrap); clear(modelsWrap); clear(issuesWrap); clear(endpointWrap);
     setStatus('Locked. Enter the management key to load dashboard again.');
   }
+  // While one dashboard request is in flight the controls that start
+  // another are disabled, so a period change cannot supersede a
+  // forced refresh (or vice versa); every terminal path clears this.
+  function setBusy(busy) { refreshBtn.disabled = !!busy; periodControl.disabled = !!busy; }
   function forget() { try { localStorage.removeItem(STORAGE_KEY); } catch (e) { lock(); setStatus('Key locked. Browser storage could not be cleared.', 'error'); return; } rememberCb.checked = false; lock(); setStatus('Key forgotten.', 'ok'); }
   function unlock() {
     var entered = input.value.trim();
@@ -393,27 +516,46 @@
     unlockBtn.disabled = true;
     load();
   }
-  function load() {
+  // force=true (Refresh data button) appends refresh=1, asking the
+  // dashboard to bypass its short quota-snapshot cache.
+  function load(force) {
     if (!key) { setStatus('Enter the management key first.', 'error'); return; }
+    var reqPeriod = period;
     var seq = ++currentLoad; setStatus('Loading…');
-    var url = '/v0/management/plugins/pooled-usage/dashboard?period=' + encodeURIComponent(period);
+    setBusy(true);
+    var url = '/v0/management/plugins/pooled-usage/dashboard?period=' + encodeURIComponent(reqPeriod) + (force ? '&refresh=1' : '');
     fetch(url, { method: 'GET', headers: { 'Authorization': 'Bearer ' + key }, credentials: 'omit', redirect: 'error', cache: 'no-store' })
       .then(function (resp) {
         if (seq !== currentLoad) return null;
         if (resp.status === 401 || resp.status === 403) { forget(); setStatus('Key rejected or dashboard unavailable. Enter the management key again.', 'error'); return null; }
-        if (!resp.ok) { unlockBtn.disabled = false; setStatus('Dashboard request failed (' + resp.status + ').', 'error'); return null; }
+        if (!resp.ok) { currentLoad++; setBusy(false); unlockBtn.disabled = false; restorePeriod(); setStatus('Dashboard request failed (' + resp.status + ').', 'error'); return null; }
         return resp.json();
       })
       .then(function (data) {
-        if (!data || seq !== currentLoad || !key) return;
-        renderAll(data);
+        if (seq !== currentLoad) return;
+        if (!validDashboard(data) || data.period !== reqPeriod || !key) {
+          setBusy(false); unlockBtn.disabled = false; restorePeriod(); setStatus('Dashboard returned an unexpected response.', 'error');
+          return;
+        }
+        // Render the replacement view before advancing renderedPeriod or
+        // touching visibility; a render error leaves the prior view and its
+        // period intact, and is reported as an unexpected response.
+        try {
+          renderAll(data);
+        } catch (err) {
+          setBusy(false); unlockBtn.disabled = false; restorePeriod();
+          setStatus('Dashboard returned an unexpected response.', 'error');
+          return;
+        }
+        setBusy(false);
+        renderedPeriod = reqPeriod;
         login.hidden = true; summaryEl.hidden = false;
         var freshness = data.history_latest ? ' · history through ' + new Date(data.history_latest).toLocaleString() : '';
         try { if (rememberCb.checked) localStorage.setItem(STORAGE_KEY,key); else localStorage.removeItem(STORAGE_KEY); }
         catch (e) { freshness += ' · browser storage unavailable'; }
         setStatus('Updated just now' + freshness, 'ok');
       })
-      .catch(function () { if (seq === currentLoad) { unlockBtn.disabled=false; setStatus('Could not reach the dashboard service.', 'error'); } });
+      .catch(function (err) { if (seq === currentLoad) { setBusy(false); unlockBtn.disabled = false; restorePeriod(); setStatus(err && err.name === 'SyntaxError' ? 'Dashboard returned an unexpected response.' : 'Could not reach the dashboard service.', 'error'); } });
   }
   try {
     var saved = localStorage.getItem(STORAGE_KEY);
@@ -422,7 +564,8 @@
   unlockBtn.addEventListener('click', unlock);
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); unlockBtn.click(); } });
   forgetBtn.addEventListener('click', forget);
-  periodControl.addEventListener('change', function () { period = periodControl.value; if (key) load(); });
+  refreshBtn.addEventListener('click', function () { load(true); });
+  periodControl.addEventListener('change', function () { if (periodControl.disabled) return; period = periodControl.value; if (key) load(); });
 })();
 </script>
 </body>

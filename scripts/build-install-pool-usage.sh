@@ -11,17 +11,88 @@
 # plugin.go only, then run this script.
 #
 # Usage:
-#   scripts/build-install-pool-usage.sh            # build + install + restart core + verify log
-#   scripts/build-install-pool-usage.sh --no-install   # build + smoke only
+#   scripts/build-install-pool-usage.sh              # build + install + restart live core + verify log
+#   scripts/build-install-pool-usage.sh --no-install # build + smoke only
+#   scripts/build-install-pool-usage.sh --stage <easycli-root>
+#       # build + install-copy into an authorized isolated EasyCLI root
+#       # (<root>/cpa-core/cli-proxy-api.exe must exist; refuses the live root,
+#       # live aliases and live plugin destination overlap/reparse chains, and
+#       # symlinks/junctions/reparse points in the stage path or an existing
+#       # ancestor; configured live mapping and plugin destination are held with
+#       # no-delete directory handles from before the first destination
+#       # mutation through commit; the DLL is published through a validated
+#       # destination directory handle using a non-DLL temp file, a read-back
+#       # sha256 check, and a no-replace rename; cleanup deletes by file handle;
+#       # no live core is killed or restarted). Used for isolated pre-release
+#       # proof.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 
+mode="${1:-}"
+stage_root="${2:-}"
+# Validate the command shape before building or touching either installation.
+case "$mode" in
+  "")
+    [ "$#" -eq 0 ] || { echo "ERROR: unexpected extra arguments" >&2; exit 1; }
+    ;;
+  --no-install)
+    [ "$#" -eq 1 ] || { echo "ERROR: --no-install takes no arguments" >&2; exit 1; }
+    ;;
+  --stage)
+    [ "$#" -eq 2 ] && [ -n "$stage_root" ] || {
+      echo "ERROR: --stage requires exactly one isolated EasyCLI root path" >&2
+      exit 1
+    }
+    ;;
+  *)
+    echo "ERROR: unknown argument '$mode'. Usage: scripts/build-install-pool-usage.sh [--no-install | --stage <easycli-root>]" >&2
+    exit 1
+    ;;
+esac
+
 ver="$(sed -n 's/^const pluginVersion = "\(.*\)"$/\1/p' cmd/pool-usage-plugin/plugin.go)"
 [ -n "$ver" ] || { echo "ERROR: could not read pluginVersion from plugin.go" >&2; exit 1; }
 dll_name="pooled-usage-v${ver}.dll"
 echo "== pluginVersion: $ver  ->  $dll_name"
+
+live_root_default="${EASYCLI_LIVE_ROOT:-/c/Users/rbf70/Downloads/EasyCLIProxyAPI-v0.3.139-Windows-amd64}"
+resolved_stage=""
+live_resolved=""
+stage_guard="$repo/scripts/check-stage-target.py"
+stage_guard_win="$(cygpath -m "$stage_guard" 2>/dev/null || echo "$stage_guard")"
+stage_dest_guard() {
+  # Always pass the ORIGINAL configured live path (an alias may be resolved
+  # differently later); the helper retains configured + strictly resolved
+  # candidates and re-verifies mapping stability through publication.
+  python3 "$stage_guard_win" check "$stage_root" "$live_root_default" >/dev/null || {
+    echo "ERROR: staging destination isolation check failed; refusing to write into $stage_root" >&2
+    exit 1
+  }
+}
+if [ "$mode" = "--stage" ]; then
+  [ -n "$stage_root" ] || { echo "ERROR: --stage needs an isolated EasyCLI root path" >&2; exit 1; }
+  [ -d "$stage_root" ] || { echo "ERROR: --stage root is not a directory: $stage_root" >&2; exit 1; }
+  command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 is required for the staging destination guard" >&2; exit 1; }
+  [ -f "$stage_guard" ] || { echo "ERROR: missing staging destination guard script: $stage_guard" >&2; exit 1; }
+  live_resolved="$(cd "$live_root_default" 2>/dev/null && pwd -P || echo "$live_root_default")"
+  # Inspect the original stage path and its existing ancestors (reparse
+  # points, junction/symlink aliases) BEFORE canonicalizing it; fail closed
+  # if isolation cannot be established.
+  stage_dest_guard
+  resolved_stage="$(cd "$stage_root" && pwd -P)"
+  # Refuse the configured live EasyCLI root and any alias/descendant of it
+  # (canonical paths, case-insensitive on Windows) before building anything.
+  case "${resolved_stage,,}" in
+    "${live_resolved,,}"|"${live_resolved,,}"/*)
+      echo "ERROR: refusing to stage into the configured live EasyCLI root: $resolved_stage" >&2
+      exit 1
+      ;;
+  esac
+  [ -f "$resolved_stage/cpa-core/cli-proxy-api.exe" ] || { echo "ERROR: isolated root missing cpa-core/cli-proxy-api.exe: $resolved_stage" >&2; exit 1; }
+  stage_dest_guard
+fi
 
 export PATH="/c/msys64/mingw64/bin:$PATH"
 export CC="C:/msys64/mingw64/bin/x86_64-w64-mingw32-gcc.exe"
@@ -47,6 +118,7 @@ for sym in cliproxy_plugin_init cliproxyPluginCall cliproxyPluginFree cliproxyPl
 done
 echo "exports OK: $exports"
 want_hash="$(sha256sum "$out" | cut -d' ' -f1)"
+[ -n "$want_hash" ] || { echo "ERROR: built sha256 is empty" >&2; exit 1; }
 echo "built sha256: $want_hash"
 
 if [ "${1:-}" = "--no-install" ]; then
@@ -54,8 +126,23 @@ if [ "${1:-}" = "--no-install" ]; then
   exit 0
 fi
 
-dest_dir="/c/Users/rbf70/Downloads/EasyCLIProxyAPI-v0.3.139-Windows-amd64/cpa-core/plugins/windows/amd64"
-log="/c/Users/rbf70/Downloads/EasyCLIProxyAPI-v0.3.139-Windows-amd64/oauth/logs/core-start-output.log"
+if [ "$mode" = "--stage" ]; then
+  echo "== stage install copy into isolated root (no live restart)"
+  python3 "$stage_guard_win" stage "$stage_root" "$live_root_default" "$out" "$dll_name" "$want_hash" || {
+    echo "ERROR: staging failed; see diagnostics above for artifact state" >&2
+    exit 1
+  }
+  echo "== staged (isolated pre-release): no live restart"
+  exit 0
+fi
+
+if [ -n "$mode" ]; then
+  echo "ERROR: unrecognized mode '$mode'; refusing to touch the live installation" >&2
+  exit 1
+fi
+
+dest_dir="$live_root_default/cpa-core/plugins/windows/amd64"
+log="$live_root_default/oauth/logs/core-start-output.log"
 mkdir -p "$dest_dir"
 
 echo "== install copy (never overwrite the loaded filename)"
