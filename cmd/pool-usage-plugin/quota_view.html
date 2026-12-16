@@ -34,21 +34,23 @@
 
   [hidden]{display:none!important} .section{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem;overflow-x:auto}.section th,.section td{border:0;border-bottom:1px solid var(--border);padding:.65rem .5rem;text-align:left}.section .numeric{text-align:right;font-variant-numeric:tabular-nums}.section li+li{margin-top:.45rem}.section .pill{margin-right:.55rem}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .metrics{--tile:72px;display:grid;grid-template-columns:var(--tile) var(--tile) repeat(4,minmax(0,1fr)) var(--tile);align-items:stretch;gap:8px;margin:12px 0 4px}.metrics.sticky{position:sticky;top:0;z-index:20;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile select:disabled{opacity:.5;cursor:not-allowed}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}.tile.refresh .tile-label{font-size:12px;line-height:1.2}
-  @media(max-width:650px){.metrics{--tile:54px;grid-template-columns:var(--tile) var(--tile) repeat(2,minmax(0,1fr)) var(--tile)}.metrics .stat:nth-of-type(3){grid-column:3}.metrics .stat:nth-of-type(4){grid-column:4}.metrics .logout{grid-column:5;grid-row:2}.stat .label{letter-spacing:0;font-size:.65rem}}
+  @media(max-width:650px){.metrics{--tile:54px}}
   /* EasyCLIProxyAPI v0.3.140 · styles.css, tokens/base.css, usage-page.css, ui-refinements.css */
   body{font-family:'Inter','Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Noto Sans','Noto Sans SC',sans-serif;font-size:14px;line-height:1.6}
   h1{font-size:24px;font-weight:600;line-height:1.35}.section h2{font-size:16px;font-weight:600;line-height:1.35}
   .sub,#status,.pill,.tile .tile-label{font-size:12px}.remember,.period-control select,table{font-size:13px}th{font-weight:600}input[type="password"]{font:inherit}
   .stat .label{font-size:12px;font-weight:590;letter-spacing:-.01em;line-height:1.25;text-transform:none}.metrics .stat{container-type:inline-size}.stat .value{font-size:clamp(16px,18cqi,28px);font-weight:650;letter-spacing:-.045em;line-height:1.02}
   .period-control{position:relative}.period-control select{appearance:none;padding-inline:7px 24px}.period-control svg{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);pointer-events:none}
-  @media(max-width:650px){.period-control select{padding-inline:3px 19px;font-size:12px}.period-control svg{inset-inline-end:7px;width:9px}.metrics .stat{height:var(--tile)}.metrics .weekly .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.section th,.section td{padding:.35rem .4rem}}
-  .metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0;padding:6px 8px;overflow:hidden}.weekly .label{line-height:1.15}.weekly .value{font-size:clamp(16px,14cqi,22px);line-height:1;margin-bottom:3px}
+  @media(max-width:650px){.period-control select{padding-inline:3px 19px;font-size:12px}.period-control svg{inset-inline-end:7px;width:9px}.metrics .stat{height:var(--tile)}.metrics .stat .value{font-size:16px}.section th,.section td{padding:.35rem .4rem}}
+  @media(max-width:900px){.metrics{display:flex;flex-wrap:wrap}#refresh{order:1;flex:0 0 var(--tile);width:var(--tile)}.period-control{order:2;flex:0 0 var(--tile);width:var(--tile)}.metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2);height:var(--tile)}.metrics .logout{order:4;flex:0 0 var(--tile);width:var(--tile)}.metrics .weekly{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}}
+  @media(max-width:380px){.metrics .logout{order:3;margin-left:auto}.metrics .stat:not(.weekly){order:4;flex:1 1 calc(50% - 4px)}.metrics .weekly .label{font-size:11px}}
+  .metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0;padding:6px 8px;overflow:hidden}.weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.weekly .value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:3px}.weekly .value-row .value{font-size:clamp(13px,10cqi,22px);line-height:1;margin-bottom:0}.weekly .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:nowrap;text-align:right;flex:0 0 auto}
   .weekly meter{display:block;width:100%;height:5px;margin-top:auto;flex-shrink:0;appearance:none;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-optimum-value{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}
   .weekly meter::-moz-meter-bar{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}
   .quota-table td.quota-cell{vertical-align:top}.quota-table td.quota-cell:has(.q-missing){vertical-align:middle;text-align:center}.quota-cell .q-missing{display:block;text-align:center}.quota-cell .q-row{display:flex;align-items:baseline;gap:.5rem}.quota-cell .q-sub{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;margin-top:2px;color:var(--muted);font-size:12px}.quota-cell .q-sub span{white-space:nowrap;flex:0 0 auto}.quota-cell .q-sub .q-sep{color:var(--border)}.quota-cell .q-remain{font-size:16px;font-weight:650;color:var(--text);white-space:nowrap}.quota-cell .q-meter{flex:1 1 auto;min-width:0;height:5px;appearance:none;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}.quota-cell .q-meter::-webkit-meter-optimum-value{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}.quota-cell .q-meter::-moz-meter-bar{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}.quota-cell .q-missing{color:var(--muted)}.pool-reporting{display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:400}
-  .weekly .value{margin-bottom:4px}.weekly .label span{color:var(--muted);font-weight:400}
+  .weekly .value-row{margin-bottom:3px}
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
   .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
   .view-toggle:hover{color:var(--text)}.view-toggle[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
@@ -70,8 +72,8 @@
     <label class="tile period-control"><select id="period" aria-label="Usage period"><option value="5h">5 hr</option><option value="1d">24 hr</option><option value="1w">7 d</option><option value="1mo">1 mo</option><option value="all">All</option></select><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></label>
     <div class="stat"><div class="label">Requests</div><div id="requests" class="value">—</div></div>
     <div class="stat"><div class="label">Tokens</div><div id="tokens" class="value">—</div></div>
-    <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage <span>(Weekly)</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
-    <div class="stat weekly" id="commandcode-monthly"><div class="label">Command Code Usage <span>(Monthly)</span></div><div class="value">—</div><meter min="0" max="100" aria-label="Command Code monthly quota used" hidden></meter></div>
+    <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage</div><div class="value-row"><div class="value">—</div><span class="window-suffix">(Weekly)</span></div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
+    <div class="stat weekly" id="commandcode-monthly"><div class="label">Command Code Usage</div><div class="value-row"><div class="value">—</div><span class="window-suffix">(Monthly)</span></div><meter min="0" max="100" aria-label="Command Code monthly quota used" hidden></meter></div>
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
   <div class="section"><h2>Quota windows</h2><p class="sub">Combined % left per pool window; cooldown accounts have that window exhausted.</p><div id="quotaWrap"></div></div>
@@ -169,6 +171,15 @@
   }
   // Builders compute display state without touching the live DOM; apply
   // functions commit it only after every section has been built.
+  // Display bound for quota percentages: the tile reserves room for at most
+  // "999.9%+" plus the optional partial-reporting "*" marker (8 chars).
+  // Larger finite values from provider data are shown as 999.9%+ so the
+  // percentage and window suffix always fit without clipping.
+  function quotaTilePercent(used) {
+    if (!Number.isFinite(used) || used < 0) return '—';
+    if (used > 999.9) return '999.9%+';
+    return used.toFixed(1).replace(/\.0$/, '') + '%';
+  }
   function usageTileState(windows, vendor, windowKey, windowLabel, id) {
     var w = (Array.isArray(windows) ? windows : []).find(function (row) { return row && row.vendor === vendor && row.window === windowKey; });
     var used = w && w.reported > 0 && w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
@@ -176,7 +187,7 @@
       return { id: id, text: '—', title: windowLabel + ' quota not reported', hidden: true, value: 0, fill: null, aria: null };
     }
     var partial = w.reported < w.accounts;
-    var displayed = used.toFixed(1).replace(/\.0$/, '') + '%';
+    var displayed = quotaTilePercent(used);
     var title = displayed + ' of ' + windowLabel.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
     return { id: id, text: displayed + (partial ? '*' : ''), title: title, hidden: false, value: Math.min(100, used), fill: meterFillPercent(used), aria: title };
   }
