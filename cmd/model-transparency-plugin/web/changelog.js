@@ -1645,6 +1645,26 @@ window.setInterval(refreshVisibleHistory, refreshInterval);
 clearLegacySessionKey();
 applyTheme();
 applyLanguage(detectLanguage());
+function cleanupCreatedGeneration(createdGeneration) {
+  if (!createdGeneration) return true;
+  let removed = false;
+  try {
+    localStorage.removeItem(storageGenKey);
+    removed = true;
+  } catch {
+  }
+  if (!removed) {
+    // Best-effort only: storage may itself be unavailable. Keep the page
+    // locked and tell the user shared cleanup could not be confirmed. If a
+    // marker survives beside a legacy raw key, the next restore safely reuses
+    // that existing marker for migration instead of inventing another one.
+    try {
+      setStatus('clearFailed');
+    } catch {
+    }
+  }
+  return removed;
+}
 async function restoreStoredSession() {
   if (typeof navigator === 'undefined' || !navigator.locks || typeof navigator.locks.request !== 'function') {
     // Fail-closed: without a successfully acquired origin lock, never restore
@@ -1656,28 +1676,45 @@ async function restoreStoredSession() {
   try {
     await navigator.locks.request('model-transparency-credential', () => {
       if (genAtStart !== authGeneration) return;
-      const currentGeneration = readStorageGeneration();
+      let currentGeneration = readStorageGeneration();
       const rec = readStoredCredential();
-      if (!currentGeneration) {
-        // No storage generation: never auto-migrate or delete a legacy/modern
-        // record; leave bytes untouched, stay locked, require explicit re-entry.
-        return;
-      }
-      storageGeneration = currentGeneration;
       const marker = readRevocationMarker();
       if (marker) lastRevocationAt = Math.max(lastRevocationAt, marker.at);
-      if (!rec) return;
+      const markerAt = marker && typeof marker.at === 'number' ? marker.at : 0;
+      if (rec && rec.legacy && markerAt > 0) {
+        // Check revocation for legacy records BEFORE creating any generation
+        // marker so a revoked legacy key with a failed marker write is still
+        // cleaned up without needing marker creation.
+        removeStoredCredential();
+        return;
+      }
+      let createdGeneration = false;
+      if (!currentGeneration) {
+        // Legacy raw key saved before storage generations existed: migrate it
+        // under the acquired origin lock (lock-serialized marker + record
+        // writes; the credential record itself is one atomic write). A modern
+        // record without a marker, or a failed generation write, stays
+        // untouched and locked.
+        if (!rec || !rec.legacy) return;
+        const freshGeneration = newStorageGeneration();
+        if (!writeStorageGeneration(freshGeneration)) return;
+        currentGeneration = freshGeneration;
+        createdGeneration = true;
+      }
+      if (!rec) {
+        cleanupCreatedGeneration(createdGeneration);
+        return;
+      }
       if (!rec.legacy) {
+        // Validate the generation binding BEFORE applying any tombstone to a
+        // modern record. A missing or mismatched binding is preserved
+        // byte-for-byte and left locked rather than deleted.
         const recGen = typeof rec.storageGeneration === 'string' ? rec.storageGeneration : '';
-        if (!recGen || recGen !== currentGeneration) {
+        if (!recGen || recGen !== currentGeneration) return;
+        if (markerAt > 0 && rec.unlockStartedAt <= markerAt) {
           removeStoredCredential();
           return;
         }
-      }
-      const markerAt = marker && typeof marker.at === 'number' ? marker.at : 0;
-      if (markerAt > 0 && (rec.legacy || rec.unlockStartedAt <= markerAt)) {
-        removeStoredCredential();
-        return;
       }
       let session;
       if (rec.legacy) {
@@ -1693,6 +1730,8 @@ async function restoreStoredSession() {
         } catch {
           // Migration write failed: preserve original raw credential/metadata
           // untouched and keep page locked (never delete what we did not write).
+          // Also remove any generation marker created solely for this migration.
+          cleanupCreatedGeneration(createdGeneration);
           return;
         }
         try {
@@ -1713,6 +1752,10 @@ async function restoreStoredSession() {
         if (savedAfter && savedAfter.key === session.key && savedAfter.gen === session.gen) removeStoredCredential();
         return;
       }
+      // Only cache the generation in this tab after the credential record is
+      // successfully written/validated; failed migration rollback may remove a
+      // marker created solely for the attempt.
+      storageGeneration = currentGeneration;
       // Session installation and authenticated dispatch are deferred until
       // after the lock resolves, with storage revalidation immediately before.
       restoredSession = session;

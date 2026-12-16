@@ -89,6 +89,31 @@ last row which is a resource endpoint at `/v0/resource/plugins/...`:
 
 ## Behaviour notes
 
+### Dashboard credential persistence
+
+The dashboard's "Remember on this device" option stores the management key
+only in browser storage, atomically as `{key, gen, unlockStartedAt, writtenAt,
+storageGeneration}` under an origin lock, paired with a separate storage
+generation marker. A legacy raw-key value saved by an older dashboard build
+with no generation marker is migrated under the acquired origin lock on the
+first load: an applicable revocation tombstone is checked and cleaned before
+any marker creation, otherwise the storage generation marker is written and
+then the generation-bound JSON record is written as one atomic credential
+write. The origin lock serializes cooperating tabs, though the marker and
+record are two separate storage writes; the obsolete legacy metadata entry is
+removed after a successful record write, and the session restores and
+dispatches authenticated dashboard requests without re-entry. On any
+marker/record write failure the page stays locked, the original raw key and
+metadata remain byte-for-byte untouched (unless an applicable tombstone
+applies, in which case the revoked credential and metadata are cleaned), and
+a marker created solely for that failed migration is removed (best-effort;
+the status reports an unconfirmed cleanup and any surviving marker is safely
+reused by the next legacy migration). For modern records the generation binding is validated
+before any tombstone is applied: a modern generation-bound record with a
+missing or mismatched marker is never auto-migrated, deleted, or replaced and
+stays locked byte-for-byte even when an applicable tombstone is present;
+storage mutations never run without an acquired origin lock.
+
 ### Dashboard settings editing (live fields only)
 
 The dashboard can edit only live-applying fields: `providers`,

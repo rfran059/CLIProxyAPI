@@ -2219,16 +2219,250 @@ async function scenarioRestorePostAwaitCleanupReplacement() {
   assert(tab.registry.unlock.hidden === false && tab.pending.length === 0, 'restore stays locked zero requests');
 }
 
-async function scenarioLegacyNoGenerationPreservesRecord() {
+async function scenarioLegacyNoGenerationMigratesUnderLock() {
   const shared = makeStorage({});
   shared.setItem(KEY, 'legacy-no-generation-key');
   shared.setItem(KEY + '.meta', 'legacy-no-generation-meta');
   const env = boot(null, shared, null, { seedGeneration: false });
   await flush();
-  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'legacy record with no generation stays locked zero requests');
-  assert(shared.getItem(KEY) === 'legacy-no-generation-key', 'legacy raw key preserved byte-for-byte');
-  assert(shared.getItem(KEY + '.meta') === 'legacy-no-generation-meta', 'legacy metadata preserved byte-for-byte');
-  assert(shared.getItem(GENKEY) === null, 'no generation auto-created for legacy fixture');
+  const token = JSON.parse(shared.getItem(GENKEY)).id;
+  const rec = recOf(shared);
+  assert(!!token, 'legacy migration creates storage generation under acquired lock');
+  assert(rec && rec.key === 'legacy-no-generation-key' && rec.gen && rec.storageGeneration === token, 'legacy raw key migrated to atomic generation-bound record');
+  assert(shared.getItem(KEY + '.meta') === null, 'obsolete legacy metadata removed after successful migration');
+  assert(env.registry.unlock.hidden === true && env.registry.controls.hidden === false, 'migrated legacy key restores dashboard session');
+  const hist = env.pending.find((p) => p.url.includes('/changelog') && !p.done);
+  assert(!!hist, 'migrated legacy session dispatches authenticated history');
+  respond(hist, 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+  await flush();
+  const status = env.pending.find((p) => p.url.endsWith('/status') && !p.done);
+  if (status) respond(status, 200, { ok: true, version: '0.1.0', started_at: '2026-01-01T00:00:00Z', config: {}, last_run: null });
+  const cfg = env.pending.find((p) => p.url.endsWith('/config') && !p.done && (!p.opts || p.opts.method !== 'POST'));
+  if (cfg) respond(cfg, 200, { ok: true, config: {}, editable: { providers: ['A'], timeout_seconds: 20 } });
+  await flush();
+  // Next reload sees the generation-bound JSON record and restores cleanly.
+  const second = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  assert(recOf(shared).key === 'legacy-no-generation-key', 'migrated record remains');
+  assert(second.registry.unlock.hidden === true, 'second boot restores migrated key');
+  const hist2 = second.pending.find((p) => p.url.includes('/changelog') && !p.done);
+  assert(!!hist2, 'second boot dispatches history without replaying legacy migration');
+  respond(hist2, 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+  await flush();
+}
+
+async function scenarioLegacyNoGenerationFailedMigrationPreservesRecord() {
+  const shared = makeStorage({});
+  shared.setItem(KEY, 'legacy-no-gen-fail-key');
+  shared.setItem(KEY + '.meta', 'legacy-no-gen-fail-meta');
+  shared.__lockState = makeLockState();
+  shared.__lockState.pause();
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  const origSet = shared.setItem;
+  let failed = false;
+  shared.setItem = function (k, v) {
+    if (String(k) === KEY && String(v).startsWith('{')) {
+      failed = true;
+      throw new Error('migration write failed');
+    }
+    return origSet.call(this, k, v);
+  };
+  env.resumeLocks();
+  await flush();
+  assert(failed, 'legacy migration write attempted');
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'failed migration stays locked zero requests');
+  assert(shared.getItem(KEY) === 'legacy-no-gen-fail-key', 'legacy raw key preserved byte-for-byte on migration failure');
+  assert(shared.getItem(KEY + '.meta') === 'legacy-no-gen-fail-meta', 'legacy metadata preserved byte-for-byte on migration failure');
+  assert(shared.getItem(GENKEY) === null, 'generation marker created only for failed migration is removed');
+}
+
+async function scenarioModernRecordWithoutGenerationPreservesBytes() {
+  const shared = makeStorage({});
+  const raw = recordJsonGen('modern-no-gen', 'gen-modern', 100, 'gen-token');
+  shared.setItem(KEY, raw);
+  shared.setItem(KEY + '.meta', 'modern-meta');
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'modern record without marker stays locked zero requests');
+  assert(shared.getItem(KEY) === raw, 'modern record bytes preserved when marker missing');
+  assert(shared.getItem(KEY + '.meta') === 'modern-meta', 'modern metadata preserved when marker missing');
+  assert(shared.getItem(GENKEY) === null, 'no generation invented for modern record without marker');
+}
+
+async function scenarioLegacyNoGenerationMarkerWriteFails() {
+  const shared = makeStorage({});
+  shared.setItem(KEY, 'legacy-marker-fail-key');
+  shared.setItem(KEY + '.meta', 'legacy-marker-fail-meta');
+  const origSet = shared.setItem;
+  let failed = false;
+  shared.setItem = function (k, v) {
+    if (String(k) === GENKEY) {
+      failed = true;
+      throw new Error('generation marker write failed');
+    }
+    return origSet.call(this, k, v);
+  };
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  assert(failed, 'generation marker write attempted and failed');
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'marker write failure stays locked zero authenticated requests');
+  assert(shared.getItem(KEY) === 'legacy-marker-fail-key', 'raw credential preserved byte-for-byte on marker write failure');
+  assert(shared.getItem(KEY + '.meta') === 'legacy-marker-fail-meta', 'legacy metadata preserved byte-for-byte on marker write failure');
+  assert(shared.getItem(GENKEY) === null, 'failed marker write leaves no generation marker');
+}
+
+async function scenarioLegacyNoGenerationTombstoneCleansWithoutMarkerCreation() {
+  const shared = makeStorage({});
+  shared.setItem(KEY, 'legacy-revoked-key');
+  shared.setItem(KEY + '.meta', 'legacy-revoked-meta');
+  shared.setItem(KEY + '.revoked', JSON.stringify({ removedGen: 'gen-revoked', at: 200 }));
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'tombstoned legacy key stays locked zero authenticated requests');
+  assert(shared.getItem(KEY) === null, 'tombstone removes raw legacy credential');
+  assert(shared.getItem(KEY + '.meta') === null, 'tombstone removes legacy metadata');
+  assert(shared.getItem(GENKEY) === null, 'revoked legacy tombstone cleanup creates no generation marker');
+  assert(shared.getItem(KEY + '.revoked') !== null, 'revocation tombstone remains for cross-tab coordination');
+}
+
+async function scenarioLegacyNoGenerationCleanupFailureAndRetry() {
+  const shared = makeStorage({});
+  shared.setItem(KEY, 'legacy-cleanup-fail-key');
+  shared.setItem(KEY + '.meta', 'legacy-cleanup-fail-meta');
+  shared.__lockState = makeLockState();
+  shared.__lockState.pause();
+  const origSet = shared.setItem;
+  const origRemove = shared.removeItem;
+  let migrateFailed = false;
+  let cleanupFailed = false;
+  shared.setItem = function (k, v) {
+    if (String(k) === KEY && String(v).startsWith('{')) {
+      migrateFailed = true;
+      throw new Error('migration record write failed');
+    }
+    return origSet.call(this, k, v);
+  };
+  shared.removeItem = function (k) {
+    if (String(k) === GENKEY) {
+      cleanupFailed = true;
+      throw new Error('generation marker removal failed');
+    }
+    return origRemove.call(this, k);
+  };
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  env.resumeLocks();
+  await flush();
+  assert(migrateFailed && cleanupFailed, 'migration failure and marker cleanup failure both injected');
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'incomplete cleanup stays locked zero authenticated requests');
+  assert(shared.getItem(KEY) === 'legacy-cleanup-fail-key', 'raw credential preserved when cleanup fails');
+  assert(shared.getItem(KEY + '.meta') === 'legacy-cleanup-fail-meta', 'metadata preserved when cleanup fails');
+  const leftoverRaw = shared.getItem(GENKEY);
+  assert(leftoverRaw !== null, 'failed marker removal leaves marker as best-effort cleanup state');
+  const leftoverId = JSON.parse(leftoverRaw).id;
+  assert(textOf(env.registry.status).toLowerCase().includes('could not clear') || textOf(env.registry.status).includes('无法清除'), 'cleanup failure reported to user');
+  // Next restore safely reuses the surviving marker with the untouched legacy key.
+  shared.setItem = origSet;
+  shared.removeItem = origRemove;
+  shared.__lockState = makeLockState();
+  const retry = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  const rec = recOf(shared);
+  assert(rec && rec.key === 'legacy-cleanup-fail-key' && rec.storageGeneration === leftoverId, 'retry migrates legacy key using existing surviving marker');
+  assert(shared.getItem(KEY + '.meta') === null, 'retry removes legacy metadata after successful migration');
+  assert(retry.registry.unlock.hidden === true, 'retry unlocks with migrated legacy credential');
+  const hist = retry.pending.find((p) => p.url.includes('/changelog') && !p.done);
+  assert(!!hist, 'retry dispatches authenticated history');
+  respond(hist, 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+  await flush();
+}
+
+async function scenarioLegacyNoGenerationRevokedMarkerWriteFails() {
+  const shared = makeStorage({});
+  shared.setItem(KEY, 'legacy-revoked-marker-fail-key');
+  shared.setItem(KEY + '.meta', 'legacy-revoked-marker-fail-meta');
+  shared.setItem(KEY + '.revoked', JSON.stringify({ removedGen: 'gen-revoked-fail', at: 200 }));
+  const origSet = shared.setItem;
+  let markerWriteFailed = false;
+  shared.setItem = function (k, v) {
+    if (String(k) === GENKEY) {
+      markerWriteFailed = true;
+      throw new Error('generation marker write failed');
+    }
+    return origSet.call(this, k, v);
+  };
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  assert(!markerWriteFailed, 'revoked legacy migration cleans up before attempting any marker creation');
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'revoked legacy marker-write failure stays locked zero authenticated requests');
+  assert(shared.getItem(KEY) === null, 'revoked legacy raw credential removed even when marker write would fail');
+  assert(shared.getItem(KEY + '.meta') === null, 'revoked legacy metadata removed even when marker write would fail');
+  assert(shared.getItem(GENKEY) === null, 'revoked legacy path creates no marker');
+  assert(shared.getItem(KEY + '.revoked') !== null, 'revocation tombstone remains');
+}
+
+async function scenarioModernTombstoneMissingOrMismatchedMarkerPreserves() {
+  for (const mode of ['missing', 'mismatched']) {
+    const shared = makeStorage({});
+    const raw = recordJsonGen('modern-tombstone-key', 'gen-modern', 100, 'gen-stale-binding');
+    shared.setItem(KEY, raw);
+    shared.setItem(KEY + '.meta', 'modern-tombstone-meta');
+    shared.setItem(KEY + '.revoked', JSON.stringify({ removedGen: 'gen-modern', at: 200 }));
+    if (mode === 'mismatched') {
+      shared.setItem(GENKEY, JSON.stringify({ id: 'gen-current-marker' }));
+    }
+    const env = boot(null, shared, null, { seedGeneration: false });
+    await flush();
+    assert(env.registry.unlock.hidden === false && env.pending.length === 0, mode + ' modern tombstone marker failure stays locked zero authenticated requests');
+    assert(shared.getItem(KEY) === raw, mode + ' modern credential preserved byte-for-byte when binding cannot be validated');
+    assert(shared.getItem(KEY + '.meta') === 'modern-tombstone-meta', mode + ' modern metadata preserved byte-for-byte when binding cannot be validated');
+    if (mode === 'mismatched') {
+      assert(shared.getItem(GENKEY) === JSON.stringify({ id: 'gen-current-marker' }), 'existing mismatched generation marker left untouched');
+    } else {
+      assert(shared.getItem(GENKEY) === null, 'no generation marker invented for modern record');
+    }
+    assert(shared.getItem(KEY + '.revoked') !== null, 'tombstone remains with preserved modern record');
+  }
+}
+
+async function scenarioLegacyNoGenerationMigrationFailureThenRememberUnlock() {
+  const shared = makeStorage({});
+  shared.setItem(KEY, 'legacy-recover-key');
+  shared.setItem(KEY + '.meta', 'legacy-recover-meta');
+  shared.__lockState = makeLockState();
+  shared.__lockState.pause();
+  const env = boot(null, shared, null, { seedGeneration: false });
+  await flush();
+  const origSet = shared.setItem;
+  let failed = false;
+  shared.setItem = function (k, v) {
+    if (String(k) === KEY && String(v).startsWith('{')) {
+      failed = true;
+      throw new Error('migration write failed');
+    }
+    return origSet.call(this, k, v);
+  };
+  env.resumeLocks();
+  await flush();
+  assert(failed, 'same-tab migration failure injected');
+  assert(env.registry.unlock.hidden === false && env.pending.length === 0, 'failed migration stays locked zero requests');
+  assert(shared.getItem(GENKEY) === null, 'failed migration removes created marker');
+  shared.setItem = origSet;
+  // Same tab explicit Remember unlock after rollback must create a fresh marker
+  // and persist a record correctly bound to it (no stale cached generation).
+  env.registry.remember.checked = true;
+  env.registry.key.value = 'legacy-recover-key';
+  env.registry.unlock.listeners.submit[0]({ preventDefault() {} });
+  await flush();
+  const hist = env.pending.find((p) => p.url.includes('/changelog') && !p.done);
+  assert(!!hist, 'same-tab explicit Remember unlock dispatches history');
+  respond(hist, 200, { runs: [], page: 1, total_pages: 1, total_runs: 0 });
+  await flush();
+  const token = JSON.parse(shared.getItem(GENKEY)).id;
+  const rec = recOf(shared);
+  assert(rec && rec.key === 'legacy-recover-key' && rec.gen && rec.storageGeneration === token, 'same-tab Remember after rollback writes record bound to fresh marker');
+  assert(env.registry.unlock.hidden === true && env.registry.controls.hidden === false, 'same-tab Remember after rollback unlocks dashboard');
 }
 
 (async () => {
@@ -2294,6 +2528,14 @@ async function scenarioLegacyNoGenerationPreservesRecord() {
   await scenarioHeldCommitResolutionPersistedAndMemory();
   await scenarioObservedGenerationRejectsStaleAttempt();
   await scenarioRestorePostAwaitCleanupReplacement();
-  await scenarioLegacyNoGenerationPreservesRecord();
+  await scenarioLegacyNoGenerationMigratesUnderLock();
+  await scenarioLegacyNoGenerationFailedMigrationPreservesRecord();
+  await scenarioModernRecordWithoutGenerationPreservesBytes();
+  await scenarioLegacyNoGenerationMarkerWriteFails();
+  await scenarioLegacyNoGenerationTombstoneCleansWithoutMarkerCreation();
+  await scenarioLegacyNoGenerationCleanupFailureAndRetry();
+  await scenarioLegacyNoGenerationRevokedMarkerWriteFails();
+  await scenarioModernTombstoneMissingOrMismatchedMarkerPreserves();
+  await scenarioLegacyNoGenerationMigrationFailureThenRememberUnlock();
   console.log('DASHBOARD_AUTH_GENERATION_OK');
 })().catch((err) => { console.error(err); process.exit(1); });
