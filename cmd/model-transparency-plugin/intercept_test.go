@@ -184,6 +184,42 @@ func TestMTInterceptInjectsLevels(t *testing.T) {
 	}
 }
 
+// models-only model-list responses are injected too (Codex/Gemini shape).
+func TestMTInterceptInjectsModelsKey(t *testing.T) {
+	var calls int
+	defer mtStubFetch(t, map[string][]string{"model-a": {"low", "high"}}, &calls)()
+	resp := mtDirectIntercept(t, rpcResponseInterceptRequest{
+		ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind:           pluginapi.ResponseInterceptKindModelList,
+			StatusCode:     http.StatusOK,
+			Body:           []byte(`{"models":[{"id":"model-a","object":"model"},{"id":"model-b","object":"model"}]}`),
+			RequestHeaders: http.Header{"User-Agent": {"codex-client"}},
+		},
+	})
+	if len(resp.Body) == 0 {
+		t.Fatal("expected rewritten models-key body")
+	}
+	var doc struct {
+		Models []map[string]any `json:"models"`
+	}
+	if err := json.Unmarshal(resp.Body, &doc); err != nil {
+		t.Fatalf("decode rewritten: %v", err)
+	}
+	if len(doc.Models) != 2 {
+		t.Fatalf("models entries = %d", len(doc.Models))
+	}
+	efforts, _ := doc.Models[0]["reasoning_efforts"].([]any)
+	if len(efforts) != 2 {
+		t.Fatalf("model-a efforts = %v", doc.Models[0]["reasoning_efforts"])
+	}
+	if first, _ := efforts[0].(map[string]any); first["value"] != "low" {
+		t.Fatalf("first effort = %v", efforts[0])
+	}
+	if _, present := doc.Models[1]["reasoning_efforts"]; present {
+		t.Fatal("model-b must not gain reasoning_efforts without declared levels")
+	}
+}
+
 // Ineligible responses must be rejected BEFORE any credential-bearing fetch.
 func TestMTInterceptIneligibleZeroFetches(t *testing.T) {
 	bigBody := make([]byte, maxInterceptBodySize+1)
@@ -208,10 +244,20 @@ func TestMTInterceptIneligibleZeroFetches(t *testing.T) {
 			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200}}},
 		{"oversized body", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
 			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: bigBody}}},
-		{"models key only is not a model_list shape", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
-			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"models":[{"id":"model-a"}]}`)}}},
 		{"data not an array", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
 			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"data":"oops"}`)}}},
+		{"models not an array", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"models":"oops"}`)}}},
+		{"valid data with non-array models", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"data":[{"id":"model-a"}],"models":"oops"}`)}}},
+		{"non-array models before valid data", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"models":"oops","data":[{"id":"model-a"}]}`)}}},
+		{"valid models with non-array data", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"models":[{"id":"model-a"}],"data":"oops"}`)}}},
+		{"non-array data before valid models", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"data":"oops","models":[{"id":"model-a"}]}`)}}},
+		{"no data or models array", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
+			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{"object":"list"}`)}}},
 		{"malformed json", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
 			Kind: pluginapi.ResponseInterceptKindModelList, StatusCode: 200, Body: []byte(`{not json`)}}},
 		{"data is null not array", rpcResponseInterceptRequest{ResponseInterceptRequest: pluginapi.ResponseInterceptRequest{
@@ -466,11 +512,21 @@ func TestMTMergePreservesLargeIntegers(t *testing.T) {
 	}
 }
 
-func TestMTMergeOutOfScopeAndMalformed(t *testing.T) {
-	// Models-key-only body is outside the documented rewrite scope.
+func TestMTMergeModelsKeyAndMalformed(t *testing.T) {
 	body := []byte(`{"object":"list","models":[{"id":"m1"}]}`)
-	if out, changed := mergeReasoningEfforts(body, map[string][]string{"m1": {"medium", "none"}}); changed || out != nil {
-		t.Fatalf("models-only body must not be rewritten: changed=%v out=%s", changed, out)
+	out, changed := mergeReasoningEfforts(body, map[string][]string{"m1": {"medium", "none"}})
+	if !changed || out == nil {
+		t.Fatalf("models-only body must be rewritten: changed=%v out=%s", changed, out)
+	}
+	var doc struct {
+		Models []map[string]any `json:"models"`
+	}
+	mustNoErr(t, json.Unmarshal(out, &doc))
+	if len(doc.Models) != 1 {
+		t.Fatalf("models entries = %d", len(doc.Models))
+	}
+	if _, ok := doc.Models[0]["reasoning_efforts"]; !ok {
+		t.Fatal("models entry must gain reasoning_efforts")
 	}
 	if _, changed := mergeReasoningEfforts([]byte(`{not json`), map[string][]string{"m1": {"low"}}); changed {
 		t.Fatal("malformed body must not report changed")
@@ -772,11 +828,40 @@ func TestMTTwinConnectionNotOwnedNoHeader(t *testing.T) {
 	}
 }
 
-func TestMTMergeOnlyDataSiblingModelsUntouched(t *testing.T) {
+func TestMTMergeModelsCatalogIdentifiers(t *testing.T) {
+	body := []byte(`{"models":[{"id":"m-id"},{"slug":"m-slug"},{"name":"models/m-name"},{"slug":"m-other"}]}`)
+	levels := map[string][]string{"m-id": {"low"}, "m-slug": {"medium"}, "m-name": {"high"}}
+	out, changed := mergeReasoningEfforts(body, levels)
+	if !changed || out == nil {
+		t.Fatalf("models catalog identifiers must be rewritten: changed=%v", changed)
+	}
+	var doc struct {
+		Models []map[string]any `json:"models"`
+	}
+	mustNoErr(t, json.Unmarshal(out, &doc))
+	if len(doc.Models) != 4 {
+		t.Fatalf("models entries = %d", len(doc.Models))
+	}
+	for i, want := range []string{"low", "medium", "high"} {
+		efforts, ok := doc.Models[i]["reasoning_efforts"].([]any)
+		if !ok || len(efforts) != 1 {
+			t.Fatalf("entry %d efforts = %v", i, doc.Models[i]["reasoning_efforts"])
+		}
+		first, _ := efforts[0].(map[string]any)
+		if first["value"] != want {
+			t.Fatalf("entry %d level = %v, want %s", i, first["value"], want)
+		}
+	}
+	if _, ok := doc.Models[3]["reasoning_efforts"]; ok {
+		t.Fatal("unmatched catalog entry must not gain reasoning_efforts")
+	}
+}
+
+func TestMTMergeDataAndModelsBothInjected(t *testing.T) {
 	body := []byte(`{"data":[{"id":"m1"}],"models":[{"id":"m1"}]}`)
 	out, changed := mergeReasoningEfforts(body, map[string][]string{"m1": {"low"}})
 	if !changed {
-		t.Fatal("expected data merge")
+		t.Fatal("expected data and models merge")
 	}
 	var doc struct {
 		Data   []map[string]any `json:"data"`
@@ -786,8 +871,24 @@ func TestMTMergeOnlyDataSiblingModelsUntouched(t *testing.T) {
 	if _, ok := doc.Data[0]["reasoning_efforts"]; !ok {
 		t.Fatal("data entry must gain reasoning_efforts")
 	}
-	if _, ok := doc.Models[0]["reasoning_efforts"]; ok {
-		t.Fatal("models sibling must be left untouched")
+	if _, ok := doc.Models[0]["reasoning_efforts"]; !ok {
+		t.Fatal("models entry must gain reasoning_efforts")
+	}
+}
+
+// Each list fits within the 8 MiB merge budget alone, but both matching lists
+// together exceed the shared budget; the original response must survive.
+func TestMTMergeSharedBudgetAcrossLists(t *testing.T) {
+	levels := map[string][]string{"m1": {strings.Repeat("a", 800000)}}
+	single := []byte(`{"data":[{"id":"m1"}]}`)
+	out, changed := mergeReasoningEfforts(single, levels)
+	if !changed || out == nil {
+		t.Fatal("single list alone must fit the shared budget")
+	}
+	both := []byte(`{"data":[{"id":"m1"}],"models":[{"id":"m1"}]}`)
+	out, changed = mergeReasoningEfforts(both, levels)
+	if changed || out != nil {
+		t.Fatalf("combined lists over shared budget must fail open: changed=%v len=%d", changed, len(out))
 	}
 }
 
@@ -1804,6 +1905,22 @@ func TestMTPlainStructuralLimitsAndDuplicates(t *testing.T) {
 		}
 		return `{"object":"list","data":[` + strings.Join(entries, ",") + `]}`
 	}
+	mkSplitBody := func(dataN, modelsN int) string {
+		dataEntries := make([]string, 0, dataN)
+		dataEntries = append(dataEntries, `{"id":"model-a"}`)
+		for i := 1; i < dataN; i++ {
+			dataEntries = append(dataEntries, fmt.Sprintf(`{"id":"d%d"}`, i))
+		}
+		modelEntries := make([]string, 0, modelsN)
+		for i := 0; i < modelsN; i++ {
+			if i == 0 {
+				modelEntries = append(modelEntries, `{"slug":"other"}`)
+			} else {
+				modelEntries = append(modelEntries, fmt.Sprintf(`{"id":"m%d"}`, i))
+			}
+		}
+		return `{"object":"list","data":[` + strings.Join(dataEntries, ",") + `],"models":[` + strings.Join(modelEntries, ",") + `]}`
+	}
 	cases := []struct {
 		name   string
 		body   string
@@ -1811,9 +1928,11 @@ func TestMTPlainStructuralLimitsAndDuplicates(t *testing.T) {
 	}{
 		{"at entry limit", mkBody(maxModelEntries), true},
 		{"one over entry limit", mkBody(maxModelEntries + 1), false},
+		{"combined entry limit across data and models", mkSplitBody(maxModelEntries/2, maxModelEntries/2), true},
+		{"one over combined entry limit", mkSplitBody(maxModelEntries/2, maxModelEntries/2+1), false},
 		{"duplicate unrelated sibling", `{"object":"list","object":"list","data":[{"id":"model-a"}]}`, false},
 		{"duplicate in matched entry", `{"data":[{"id":"model-a","id":"model-a"}]}`, false},
-		{"duplicate in models sibling", `{"data":[{"id":"model-a"}],"models":[{"id":"x","id":"x"}]}`, false},
+		{"duplicate in models entry", `{"data":[{"id":"model-a"}],"models":[{"id":"x","id":"x"}]}`, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

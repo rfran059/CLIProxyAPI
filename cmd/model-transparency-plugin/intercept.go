@@ -245,12 +245,13 @@ func cloneHeader(h http.Header) http.Header {
 }
 
 // validateModelListBody reports whether body is exactly one JSON object with
-// a single top-level "data" member that is an array and no trailing content.
-// The whole object is validated with a TOKEN-STREAMING scan (no body-chain
-// allocations) BEFORE any fetch. Duplicate member names anywhere in the body
-// (top level, siblings such as models, or inside data entries) are rejected so
-// a later map round-trip can never collapse ambiguous members. Entry count,
-// members per object, nesting depth and total token work are all bounded.
+// at least one top-level model-list member ("data" and/or "models") whose
+// value is an array, and no trailing content. The whole object is validated
+// with a TOKEN-STREAMING scan (no body-chain allocations) BEFORE any fetch.
+// Duplicate member names anywhere in the body (top level, unrelated siblings,
+// or inside list entries) are rejected so a later map round-trip can never
+// collapse ambiguous members. Entry count, members per object, nesting depth
+// and total token work are all bounded.
 func validateModelListBody(body []byte) bool {
 	_, ok := scanModelListBody(body)
 	return ok
@@ -347,7 +348,7 @@ func scanModelListBody(body []byte) (int, bool) {
 	seen := make(map[string]struct{}, 8)
 	members := 0
 	entries := 0
-	dataSeen := false
+	listSeen := false
 	for s.dec.More() {
 		keyTok, ok := s.token()
 		if !ok {
@@ -365,11 +366,8 @@ func scanModelListBody(body []byte) (int, bool) {
 			return 0, false
 		}
 		seen[key] = struct{}{}
-		if key == "data" {
-			if dataSeen {
-				return 0, false
-			}
-			dataSeen = true
+		if key == "data" || key == "models" {
+			listSeen = true
 			valTok, ok := s.token()
 			if !ok || valTok != json.Delim('[') {
 				return 0, false
@@ -400,7 +398,7 @@ func scanModelListBody(body []byte) (int, bool) {
 	if _, err := s.dec.Token(); err != io.EOF {
 		return 0, false
 	}
-	if !dataSeen {
+	if !listSeen {
 		return 0, false
 	}
 	return entries, true
@@ -1068,13 +1066,39 @@ func mergeRetainedBound(body []byte) int {
 	return bound + 1024
 }
 
+// entryModelID extracts the model identifier used to match a twin-catalog
+// entry. Plain data arrays use id. Catalog-shaped models arrays also carry
+// slug (Codex) or name (Gemini, usually "models/<id>"); those identifiers are
+// normalized so real host model-list responses can be injected too.
+func entryModelID(entry map[string]any, catalogModels bool) string {
+	if id, ok := entry["id"].(string); ok {
+		if id = strings.TrimSpace(id); id != "" {
+			return id
+		}
+	}
+	if !catalogModels {
+		return ""
+	}
+	if slug, ok := entry["slug"].(string); ok {
+		if slug = strings.TrimSpace(slug); slug != "" {
+			return slug
+		}
+	}
+	if name, ok := entry["name"].(string); ok {
+		name = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "models/"))
+		if name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 // mergeReasoningEfforts injects reasoning_efforts into each top-level data
-// list entry whose id has declared levels (the models[] sibling, if any, is
-// left untouched). Decoding uses json.Number so unrelated numeric fields
-// (including integers above 2^53) round-trip exactly. An explicit aggregate
-// work/output budget is enforced BEFORE any entry is expanded; over-budget
-// merges fail open with the original body. Returns (nil,false) on any shape it
-// does not fully understand.
+// and/or models list entry whose id has declared levels. Decoding uses
+// json.Number so unrelated numeric fields (including integers above 2^53)
+// round-trip exactly. An explicit aggregate work/output budget is enforced
+// BEFORE any entry is expanded; over-budget merges fail open with the original
+// body. Returns (nil,false) on any shape it does not fully understand.
 func mergeReasoningEfforts(body []byte, levels map[string][]string) ([]byte, bool) {
 	if len(body) == 0 || len(levels) == 0 {
 		return nil, false
@@ -1096,8 +1120,25 @@ func mergeReasoningEfforts(body []byte, levels map[string][]string) ([]byte, boo
 	if err := dec.Decode(&doc); err != nil {
 		return nil, false
 	}
-	entries, ok := doc["data"].([]any)
-	if !ok {
+	lists := make([]struct {
+		catalogModels bool
+		entries       []any
+	}, 0, 2)
+	for _, key := range []string{"data", "models"} {
+		raw, exists := doc[key]
+		if !exists {
+			continue
+		}
+		entries, ok := raw.([]any)
+		if !ok {
+			return nil, false
+		}
+		lists = append(lists, struct {
+			catalogModels bool
+			entries       []any
+		}{catalogModels: key == "models", entries: entries})
+	}
+	if len(lists) == 0 {
 		return nil, false
 	}
 	// Phase 1: aggregate work budget (before allocating any effort lists).
@@ -1107,56 +1148,58 @@ func mergeReasoningEfforts(body []byte, levels map[string][]string) ([]byte, boo
 	// or the marshaled output.
 	matched := 0
 	bodyLen := len(body)
-	for _, rawEntry := range entries {
-		entry, ok := rawEntry.(map[string]any)
-		if !ok {
-			continue
+	for _, list := range lists {
+		for _, rawEntry := range list.entries {
+			entry, ok := rawEntry.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := entryModelID(entry, list.catalogModels)
+			if id == "" {
+				continue
+			}
+			modelLevels, exists := levels[id]
+			if !exists || len(modelLevels) == 0 {
+				continue
+			}
+			work += len(id) + 32
+			for _, level := range modelLevels {
+				// Account for worst-case JSON escaping (e.g. \uXXXX = 6 bytes
+				// per input byte) plus the per-effort object overhead BEFORE
+				// allocating anything.
+				work += len(level)*6 + 48
+			}
+			if work > maxMergeWorkBytes || work > maxInterceptBodySize || bodyLen+work > maxMergeWorkBytes {
+				return nil, false
+			}
+			matched++
 		}
-		id, _ := entry["id"].(string)
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		modelLevels, exists := levels[id]
-		if !exists || len(modelLevels) == 0 {
-			continue
-		}
-		work += len(id) + 32
-		for _, level := range modelLevels {
-			// Account for worst-case JSON escaping (e.g. \uXXXX = 6 bytes
-			// per input byte) plus the per-effort object overhead BEFORE
-			// allocating anything.
-			work += len(level)*6 + 48
-		}
-		if work > maxMergeWorkBytes || work > maxInterceptBodySize || bodyLen+work > maxMergeWorkBytes {
-			return nil, false
-		}
-		matched++
 	}
 	if matched == 0 {
 		return nil, false
 	}
 	changed := false
-	for _, rawEntry := range entries {
-		entry, ok := rawEntry.(map[string]any)
-		if !ok {
-			continue
+	for _, list := range lists {
+		for _, rawEntry := range list.entries {
+			entry, ok := rawEntry.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := entryModelID(entry, list.catalogModels)
+			if id == "" {
+				continue
+			}
+			modelLevels, exists := levels[id]
+			if !exists || len(modelLevels) == 0 {
+				continue
+			}
+			efforts := make([]any, 0, len(modelLevels))
+			for _, level := range modelLevels {
+				efforts = append(efforts, map[string]any{"value": level})
+			}
+			entry["reasoning_efforts"] = efforts
+			changed = true
 		}
-		id, _ := entry["id"].(string)
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		modelLevels, exists := levels[id]
-		if !exists || len(modelLevels) == 0 {
-			continue
-		}
-		efforts := make([]any, 0, len(modelLevels))
-		for _, level := range modelLevels {
-			efforts = append(efforts, map[string]any{"value": level})
-		}
-		entry["reasoning_efforts"] = efforts
-		changed = true
 	}
 	if !changed {
 		return nil, false

@@ -52,6 +52,10 @@ type pluginState struct {
 }
 
 var startD = 3 * time.Second
+var newBgTicker = func(d time.Duration) (<-chan time.Time, func()) {
+	ticker := time.NewTicker(d)
+	return ticker.C, ticker.Stop
+}
 var activeBg = struct {
 	sync.Mutex
 	stop chan struct{}
@@ -845,13 +849,13 @@ func (p *pluginState) startBg() {
 		if interval <= 0 {
 			return
 		}
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+		tickerCh, stopTicker := newBgTicker(interval)
+		defer stopTicker()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-tickerCh:
 				p.backgroundSync(ctx, false)
 			}
 		}

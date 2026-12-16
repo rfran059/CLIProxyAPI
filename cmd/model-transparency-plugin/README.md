@@ -7,8 +7,10 @@ A CLIProxyAPI (CPA) plugin that combines two predecessor plugins:
   `output-modalities`, `thinking`) in your CPA config from each provider's own
   `/v1/models` endpoint.
 - **Response interceptor** (formerly `model-efforts`): injects each model's
-  `reasoning_efforts` into plain `/v1/models` responses, fetched live from
-  CPA's own grok-shell twin endpoint (30s cache, fresh-only, fail-open).
+  `reasoning_efforts` into CPA model-list responses — `/v1/models` (including
+  the `?client_version=...` Codex/CPA catalog variant) and `/v1beta/models` —
+  fetched live from CPA's own grok-shell twin endpoint (30s cache, fresh-only,
+  fail-open).
 
 The sync half works on the CPA config YAML in place: reads it, matches
 configured models against the upstream catalogue, writes the missing metadata,
@@ -153,25 +155,31 @@ re-enable of Model Transparency to reapply it unless it is removed.
   `response_interceptor` (and dispatches interceptor calls) ONLY when
   `intercept_responses` is explicitly `true`. The default is `false` so an
   existing/upgraded config stays sync-only and never races `model-efforts`.
-  Interception rewrites only `/v1/models` responses that carry an explicit
-  `kind: model_list` AND `status: 200` whose body is ONE complete JSON object
-  with a single top-level `data` array and no trailing content; every other
-  kind, empty kind, non-200 (including 0), oversized/empty body,
-  truncated/trailing/malformed body, non-array `data` (including `null`),
-  duplicate member name ANYWHERE in the body (top-level including duplicate
-  `data`, unrelated siblings, `models` entries, or a data entry that would be
-  rewritten), or a body exceeding the structural bounds (max 4096 `data`
-  entries, 4096 array elements, 1024 members per object, nesting depth 64,
-  1 MiB JSON tokens) is  passed through BEFORE any fetch; those ineligible
-  responses trigger no outbound request. Invalid UTF-8 bodies are rejected the
-  same way, and structural scanning uses `UseNumber` so valid JSON numbers
-  outside the float64 range pass through losslessly to the merge decoder. A body within structural bounds
-  still has an aggregate merge work/output budget (8 MiB; retained document
-  bytes + conservative re-encoding overhead + generated efforts are charged
-  BEFORE expanding entries or marshaling output); an over-budget merge is
-  detected after its twin fetch and fails open. Only matched `data` entries
-  are rewritten; a `models` sibling is left untouched, and unrelated numeric
-  fields round-trip losslessly. The twin catalogue parser enforces the same
+  The plugin itself enforces no URL allowlist: CPA may invoke the response
+  interceptor for model-list responses on `/v1/models` (including the
+  `?client_version=...` Codex/CPA catalog variant), `/v1beta/models`, and
+  `/v1/models/{id}` detail responses, and the plugin rewrites any response the
+  host presents with an explicit `kind: model_list` AND `status: 200` whose
+  body is ONE complete JSON object with at least one top-level model-list
+  member (`data` and/or `models`) whose value is an array and no trailing
+  content; every other kind, empty kind, non-200 (including 0), oversized/empty
+  body, truncated/trailing/malformed body, non-array `data` or `models`
+  (including `null`), duplicate member name ANYWHERE in the body (top-level
+  including duplicate `data`/`models`, unrelated siblings, or a list entry that
+  would be rewritten), or a body exceeding the structural bounds (max 4096
+  total `data`+`models` entries, 4096 array elements, 1024 members per object,
+  nesting depth 64, 1 MiB JSON tokens) is passed through BEFORE any fetch;
+  those ineligible responses trigger no outbound request. Invalid UTF-8 bodies are rejected the same way,
+  and structural scanning uses `UseNumber` so valid JSON numbers outside the
+  float64 range pass through losslessly to the merge decoder. A body within
+  structural bounds still has an aggregate merge work/output budget (8 MiB;
+  retained document bytes + conservative re-encoding overhead + generated
+  efforts are charged BEFORE expanding entries or marshaling output); an
+  over-budget merge is detected after its twin fetch and fails open. Matched
+  `data` entries are identified by `id`; `models` entries accept `id`, `slug`
+  (Codex catalog) or `name` (Gemini catalog, optional `models/` prefix), so real
+  host catalog shapes are injected too. Unrelated siblings and numeric fields
+  round-trip losslessly. The twin catalogue parser enforces the same
   entry/member/array/depth/token limits and rejects duplicate top-level
   members before sizing any map, failing open (original response).
 - Interception is **Windows + cgo only**: the twin fetch dials the CPA
