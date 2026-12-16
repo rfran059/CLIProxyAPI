@@ -139,7 +139,7 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	if hasForwardingHeaders(req.Headers) {
 		return quotaErrorResponse(403, "forbidden")
 	}
-	// refresh=1 (the dashboard Refresh data button) bypasses the
+	// refresh=1 (the dashboard Refresh button) bypasses the
 	// short quota-snapshot cache so the button fetches fresh upstream
 	// quota state instead of a snapshot collected moments ago.
 	// Validate refresh before period so an invalid refresh value is

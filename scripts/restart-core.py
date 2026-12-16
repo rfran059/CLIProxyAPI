@@ -21,7 +21,8 @@ management API on the observed local port (not a shared log file):
   newly installed DLL filename. Credentials are read from <root>/config.toml
   and never printed.
 """
-import ctypes, json, os, re, subprocess, sys, time, urllib.error, urllib.request
+import ctypes, json, os, re, subprocess, sys, time, tomllib, urllib.error, \
+    urllib.request
 from ctypes import wintypes
 
 ERROR_INVALID_PARAMETER = 87
@@ -143,14 +144,15 @@ def handle_state(handle):
 
 
 def terminate_verified_handle(handle, pid):
-    """Terminate the exact verified process instance. Returns (ok, note)."""
+    """Terminate the exact verified process instance. Returns
+    (ok, note, exited_at) where exited_at is sampled when the wait signals."""
     st, why = handle_state(handle)
     if st == "exited":
         return False, ("old core PID %d already exited before termination; "
-                       "refusing to continue" % pid)
+                       "refusing to continue" % pid), None
     if st != "alive":
         return False, ("cannot verify old core PID %d liveness (%s); refusing "
-                       "to continue" % (pid, why))
+                       "to continue" % (pid, why)), None
     ok = k32.TerminateProcess(handle, 1)
     if not ok:
         e = ctypes.get_last_error()
@@ -158,38 +160,34 @@ def terminate_verified_handle(handle, pid):
         if wait0 == WAIT_OBJECT_0:
             return False, ("termination failed (%s) and old core PID %d exited "
                            "without confirmed termination; refusing to continue"
-                           % (ctypes.FormatError(e), pid))
+                           % (ctypes.FormatError(e), pid)), time.time()
         if wait0 == WAIT_FAILED:
             return False, ("termination failed (%s); liveness query failed: %s"
                            % (ctypes.FormatError(e),
-                              ctypes.WinError(ctypes.get_last_error())))
+                              ctypes.WinError(ctypes.get_last_error()))), None
         return False, ("failed to terminate core PID %d: %s" %
-                       (pid, ctypes.FormatError(e)))
+                       (pid, ctypes.FormatError(e))), None
     wait = k32.WaitForSingleObject(handle, 15000)
     if wait == WAIT_OBJECT_0:
-        return True, None
+        return True, None, time.time()
     if wait == WAIT_FAILED:
         return False, ("old core PID %d liveness wait failed: %s" %
-                       (pid, ctypes.WinError(ctypes.get_last_error())))
+                       (pid, ctypes.WinError(ctypes.get_last_error()))), None
     return False, ("old core PID %d still running after termination; refusing "
-                   "to continue" % pid)
+                   "to continue" % pid), None
 
 
 def read_management_key(root):
     path = os.path.join(root, "config.toml")
     try:
-        lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
-    except OSError as exc:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except (OSError, tomllib.TOMLDecodeError) as exc:
         return None, "cannot read management key file %s: %s" % (path, exc)
-    for line in lines:
-        s = line.strip()
-        if s.startswith("management-secret-key"):
-            if "=" not in s:
-                continue
-            val = s.split("=", 1)[1].strip().strip('"').strip("'")
-            if val:
-                return val, None
-    return None, "management-secret-key not found in %s" % path
+    val = data.get("management-secret-key")
+    if not isinstance(val, str) or not val.strip():
+        return None, "management-secret-key missing or invalid in %s" % path
+    return val, None
 
 
 def parse_plugins_payload(data, version, expected_dll):
@@ -224,8 +222,13 @@ def verify_plugin_via_api(port, version, dll_name, key):
     """Returns (status, info): status ok | retry | fatal."""
     url = "http://127.0.0.1:%d/v8/management/plugins" % int(port)
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
+    class _RejectRedirects(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         _RejectRedirects())
     try:
-        with urllib.request.urlopen(req, timeout=6) as resp:
+        with opener.open(req, timeout=6) as resp:
             if resp.status != 200:
                 return "retry", "management API status %s" % resp.status
             raw = resp.read()
@@ -300,16 +303,16 @@ def restart(root, port, version, timeout=28.0):
                         "%s); refusing to terminate" %
                         (port, ",".join(str(p) for p in owner_now) or "none"))
         print("killing core PID %d (%s)" % (old_pid, info))
-        ok, note = terminate_verified_handle(old_h, old_pid)
+        ok, note, killed_at = terminate_verified_handle(old_h, old_pid)
         if note:
             print(note)
         if not ok:
             return fail(note or ("failed to terminate core PID %d; refusing to "
                                  "continue load verification" % old_pid))
+        old_exit_at = killed_at if killed_at is not None else time.time()
     finally:
         if old_h and not _handle_bad(old_h):
             k32.CloseHandle(old_h)
-    old_exit_at = time.time()
 
     deadline = time.time() + timeout
     last_why = "replacement listener not observed"
@@ -329,7 +332,7 @@ def restart(root, port, version, timeout=28.0):
                 new_pid, expected_exe)
             try:
                 if nstate == "present":
-                    if ncreated is None or ncreated < old_exit_at - 0.05:
+                    if ncreated is None or ncreated < old_exit_at - 0.25:
                         return fail("replacement listener PID %d predates the "
                                     "verified old core exit; refusing to "
                                     "attribute startup" % new_pid)
@@ -395,7 +398,14 @@ def restart(root, port, version, timeout=28.0):
 def main(argv):
     if len(argv) != 4:
         return fail("usage: restart-core.py <easycli-root> <port> <version>")
-    return restart(argv[1], int(argv[2]), argv[3])
+    try:
+        port = int(argv[2])
+    except ValueError:
+        return fail("invalid port argument %r; usage: restart-core.py "
+                    "<easycli-root> <port> <version>" % argv[2])
+    if port < 1 or port > 65535:
+        return fail("port out of range: %d" % port)
+    return restart(argv[1], port, argv[3])
 
 
 if __name__ == "__main__":

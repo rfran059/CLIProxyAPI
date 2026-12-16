@@ -23,8 +23,8 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 )
 
-// dashboard_refresh_test.go covers the v0.2.35 period=all range and
-// the refresh=1 cache-bypass (Refresh data button).
+// dashboard_refresh_test.go covers the period=all range and the
+// refresh=1 cache-bypass (Refresh button).
 
 func dashboardTestState(t *testing.T, cfgPath string, cfg quotaConfig, collect func(context.Context, quotaConfig) []poolUsageWindow) {
 	t.Helper()
