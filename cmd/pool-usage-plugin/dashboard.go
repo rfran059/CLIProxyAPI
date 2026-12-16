@@ -187,7 +187,10 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	}
 	d := dashboardData{Windows: windows, Period: period, Endpoints: dashboardEndpoints(path), Accounts: []dashboardAccount{}, Models: []dashboardModel{}, Issues: []dashboardIssue{}}
 	now := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	// The deadline is a test seam; production uses the default 3s history
+	// budget. Advisory failures below no longer depend on this deadline:
+	// once summary/accounts/models are assembled they cannot be discarded.
+	ctx, cancel := dashboardHistoryContextFactory()
 	defer cancel()
 	if err = dashboardReadHistory(ctx, filepath.Join(filepath.Dir(filepath.Dir(path)), "usage-records", "usage.db"), now, span, &d); err != nil {
 		d.Summary = nil
@@ -259,6 +262,16 @@ type dashboardQuerier interface {
 // a concurrent event between the bounds statement and the aggregate
 // statements, proving both sides read the same transaction snapshot.
 var dashboardBoundsSnapshotHook func()
+
+// The history-read context is injectable so tests can force cancellation
+// at the advisory and finalization boundaries; production defaults are
+// unchanged (3s history timeout, 1s SQLite busy timeout).
+var dashboardHistoryTimeout = 3 * time.Second
+var dashboardHistoryContextFactory = func() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), dashboardHistoryTimeout)
+}
+var dashboardBeforeFailureBreakdownHook func()
+var dashboardAfterFailureBreakdownHook func()
 
 func dashboardReadHistory(ctx context.Context, path string, now time.Time, span time.Duration, d *dashboardData) error {
 	st, err := os.Lstat(path)
@@ -372,24 +385,47 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	}
 	total.calculate()
 	d.Summary = &total
+	if dashboardBeforeFailureBreakdownHook != nil {
+		dashboardBeforeFailureBreakdownHook()
+	}
 	issues, err := tx.QueryContext(ctx, `SELECT failure_status,count(*) FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND failed<>0 AND coalesce(canceled,0)=0 AND failure_status>0 GROUP BY 1 ORDER BY count(*) DESC LIMIT 8`, sinceMs, untilMs)
 	if err != nil {
-		return err
+		// The failure breakdown is advisory. Losing it must not discard
+		// the already-read summary, accounts and models. A read-only tx
+		// commit can itself fail once ctx expired; that must not leak to
+		// the handler as a history failure.
+		d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
+		_ = tx.Commit()
+		return nil
 	}
 	defer issues.Close()
 	for issues.Next() {
 		var code, n int
 		if err = issues.Scan(&code, &n); err != nil {
-			return err
+			d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
+			_ = issues.Close()
+			_ = tx.Commit()
+			return nil
 		}
 		if code == 429 || code >= 500 || n >= 3 {
 			d.Issues = append(d.Issues, dashboardIssue{"warn", fmt.Sprintf("HTTP %d: %d failed requests in this range (%s).", code, n, failureHint(code))})
 		}
 	}
 	if err = issues.Err(); err != nil {
-		return err
+		d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
+		_ = issues.Close()
+		_ = tx.Commit()
+		return nil
 	}
-	return tx.Commit()
+	_ = issues.Close()
+	if dashboardAfterFailureBreakdownHook != nil {
+		dashboardAfterFailureBreakdownHook()
+	}
+	// The read transaction's finalization is cleanup only: all response
+	// data is already assembled above. A canceled context can make Commit
+	// fail, so it must never turn a complete history into a blank one.
+	_ = tx.Commit()
+	return nil
 }
 
 // dashboardPrice is one model_prices row: per-1M rates plus which of

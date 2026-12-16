@@ -24,7 +24,8 @@ import (
 )
 
 // dashboard_refresh_test.go covers the period=all range and the
-// refresh=1 cache-bypass (Refresh button).
+// refresh=1 cache-bypass (Refresh button), plus the advisory-query
+// timeout regression for the history response.
 
 func dashboardTestState(t *testing.T, cfgPath string, cfg quotaConfig, collect func(context.Context, quotaConfig) []poolUsageWindow) {
 	t.Helper()
@@ -492,5 +493,93 @@ func TestDashboardReadHistorySingleSnapshot(t *testing.T) {
 	}
 	if !hasFailureIssue(d.Issues, 503, 1) || !hasFailureIssue(d.Issues, 504, 1) || hasFailureIssue(d.Issues, 500, 1) {
 		t.Fatalf("failure issues = %+v, want only the snapshot's 503 x1 and 504 x1, not the concurrent 500", d.Issues)
+	}
+}
+
+func TestDashboardAdvisoryBreakdownTimeoutPreservesHistory(t *testing.T) {
+	cfgPath, _ := dashboardTestDB(t)
+	var calls atomic.Int32
+	collect := pluginTestCollect([]poolUsageWindow{}, &calls)
+	dashboardTestState(t, cfgPath, pluginTestLoopbackConfig(t), collect)
+
+	origFactory, origBefore, origAfter := dashboardHistoryContextFactory, dashboardBeforeFailureBreakdownHook, dashboardAfterFailureBreakdownHook
+	t.Cleanup(func() {
+		dashboardHistoryContextFactory = origFactory
+		dashboardBeforeFailureBreakdownHook = origBefore
+		dashboardAfterFailureBreakdownHook = origAfter
+	})
+	var cancel context.CancelFunc
+	dashboardHistoryContextFactory = func() (context.Context, context.CancelFunc) {
+		var ctx context.Context
+		ctx, cancel = context.WithCancel(context.Background())
+		return ctx, cancel
+	}
+	dashboardBeforeFailureBreakdownHook = func() {
+		if cancel != nil {
+			cancel()
+		}
+	}
+
+	d := decodeDashboard(t, serveManagementRequest(dashboardRequest("5h")))
+	if d.Summary == nil || d.Summary.Requests != 1 || d.Summary.Tokens != 100 {
+		t.Fatalf("summary = %+v, want the already-read 5h summary (1 request / 100 tokens) preserved", d.Summary)
+	}
+	if len(d.Accounts) != 1 || findRefreshAccount(d.Accounts, testAccountName("acct-1")) == nil {
+		t.Fatalf("accounts = %+v, want the already-read account row preserved", d.Accounts)
+	}
+	if len(d.Models) != 1 || findRefreshModel(d.Models, "model-priced") == nil {
+		t.Fatalf("models = %+v, want the already-read model row preserved", d.Models)
+	}
+	wantIssues := []string{
+		"Failure status breakdown is unavailable for this range. Usage totals are unaffected.",
+		"No upstream quota windows reported; quota cards and the windows table are empty.",
+	}
+	if len(d.Issues) != len(wantIssues) {
+		t.Fatalf("issues = %+v, want exact set %q", d.Issues, wantIssues)
+	}
+	for i, want := range wantIssues {
+		if d.Issues[i].Message != want {
+			t.Fatalf("issue[%d] = %q, want %q", i, d.Issues[i].Message, want)
+		}
+	}
+}
+
+func TestDashboardFinalizationCancelPreservesHistory(t *testing.T) {
+	cfgPath, _ := dashboardTestDB(t)
+	var calls atomic.Int32
+	collect := pluginTestCollect([]poolUsageWindow{}, &calls)
+	dashboardTestState(t, cfgPath, pluginTestLoopbackConfig(t), collect)
+
+	origFactory, origBefore, origAfter := dashboardHistoryContextFactory, dashboardBeforeFailureBreakdownHook, dashboardAfterFailureBreakdownHook
+	t.Cleanup(func() {
+		dashboardHistoryContextFactory = origFactory
+		dashboardBeforeFailureBreakdownHook = origBefore
+		dashboardAfterFailureBreakdownHook = origAfter
+	})
+	var cancel context.CancelFunc
+	dashboardHistoryContextFactory = func() (context.Context, context.CancelFunc) {
+		var ctx context.Context
+		ctx, cancel = context.WithCancel(context.Background())
+		return ctx, cancel
+	}
+	dashboardBeforeFailureBreakdownHook = nil
+	dashboardAfterFailureBreakdownHook = func() {
+		if cancel != nil {
+			cancel()
+		}
+	}
+
+	d := decodeDashboard(t, serveManagementRequest(dashboardRequest("5h")))
+	if d.Summary == nil || d.Summary.Requests != 1 || d.Summary.Tokens != 100 {
+		t.Fatalf("summary = %+v, want the complete 5h summary preserved when final commit is canceled", d.Summary)
+	}
+	if len(d.Accounts) != 1 || findRefreshAccount(d.Accounts, testAccountName("acct-1")) == nil {
+		t.Fatalf("accounts = %+v, want the complete account row preserved", d.Accounts)
+	}
+	if len(d.Models) != 1 || findRefreshModel(d.Models, "model-priced") == nil {
+		t.Fatalf("models = %+v, want the complete model row preserved", d.Models)
+	}
+	if len(d.Issues) != 1 || d.Issues[0].Message != "No upstream quota windows reported; quota cards and the windows table are empty." {
+		t.Fatalf("issues = %+v, want only the no-window warning (no generic history-unavailable warning, no advisory warning)", d.Issues)
 	}
 }

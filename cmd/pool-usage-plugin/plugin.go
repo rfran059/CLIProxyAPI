@@ -234,7 +234,7 @@ func handlePluginMethod(method string, request []byte) ([]byte, error) {
 // version does not match the dispatch Version. Bump it here ONLY and
 // rebuild via scripts/build-install-pool-usage.sh, which reads this
 // constant so filename and registration can never diverge.
-const pluginVersion = "0.2.37"
+const pluginVersion = "0.2.38"
 
 func pluginRegistration() registration {
 	return registration{
