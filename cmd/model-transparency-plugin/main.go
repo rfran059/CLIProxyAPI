@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,9 +31,15 @@ var plugVer = "0.1.0"
 type pluginState struct {
 	mu         sync.Mutex
 	cfg        Config
+	baseCfg    Config
 	configYAML []byte
 	pluginDir  string
-	last       *RunReport
+	// cfgUpdateMu serializes configuration mutations; sidecar I/O runs under
+	// this lock only, never under mu, so dispatch is never blocked by it.
+	cfgUpdateMu sync.Mutex
+	// interceptOn mirrors cfg.InterceptResponses for lock-free dispatch/capability.
+	interceptOn atomic.Bool
+	last        *RunReport
 	// sensNow: credential forms
 	sensNow *sensSet
 	sensRun *sensSet
@@ -65,12 +72,14 @@ func buildPlug(configYAML []byte, pluginDir string) (*pluginState, error) {
 		return nil, errParse
 	}
 	p := &pluginState{
-		cfg:        cfg,
+		baseCfg:    cfg,
+		cfg:        loadPluginOverrides(cfg, pluginDir),
 		configYAML: append([]byte(nil), configYAML...),
 		pluginDir:  pluginDir,
 		startedAt:  time.Now().UTC(),
 		stop:       make(chan struct{}),
 	}
+	p.interceptOn.Store(p.cfg.InterceptResponses)
 	return p, nil
 }
 func (p *pluginState) metadata() pluginapi.Metadata {
@@ -98,6 +107,8 @@ func (p *pluginState) metadata() pluginapi.Metadata {
 				Description: "Backups retained; deploy-* never pruned."},
 			{Name: "sync_on_start", Type: pluginapi.ConfigFieldTypeBoolean, Default: true,
 				Description: "Sync once at load."},
+			{Name: "intercept_responses", Type: pluginapi.ConfigFieldTypeBoolean, Default: false,
+				Description: "Opt-in response interceptor (reasoning_efforts injection); omitted/false keeps sync-only (no interceptor capability or dispatch), true enables interception."},
 			{Name: "dry_run_on_start", Type: pluginapi.ConfigFieldTypeBoolean, Default: false,
 				Description: "Startup sync = preview only."},
 			{Name: "interval_minutes", Type: pluginapi.ConfigFieldTypeInteger, Default: 0,
@@ -125,13 +136,14 @@ func (p *pluginState) RegisterManagement(_ context.Context, _ pluginapi.Manageme
 	return pluginapi.ManagementRegistrationResponse{
 		Routes: []pluginapi.ManagementRoute{
 			makeRoute("GET", routeP+"/status", "Last model metadata sync report"),
-			makeRoute("GET", routeP+"/config", "Effective plugin configuration"),
+			makeRoute("GET", routeP+"/config", "Effective plugin configuration (with editable values)"),
+			makeRoute("POST", routeP+"/config", "Update editable plugin configuration (persisted as plugin-side overrides)"),
 			makeRoute("GET", routeP+"/preview", "Preview patch without writing"),
 			makeRoute("POST", routeP+"/sync", "Sync missing metadata from upstream"),
 			makeRoute("GET", routeP+changePath, "Model metadata sync change history"),
 		},
 		Resources: []pluginapi.ResourceRoute{
-			{Path: changePath, Menu: pluginDisplayName, Description: "模型元数据同步历史", Handler: p},
+			{Path: changePath, Menu: pluginDisplayName, Description: "Status, effective configuration, and model metadata sync history for the Model Transparency plugin.", Handler: p},
 			{Path: changelogScriptPath, Handler: p},
 		},
 	}, nil
@@ -145,7 +157,9 @@ func (p *pluginState) HandleManagement(ctx context.Context, req pluginapi.Manage
 	case req.Method == "GET" && path == routeP+"/status":
 		return jsonResp(200, p.statusP())
 	case req.Method == "GET" && path == routeP+"/config":
-		return jsonResp(200, p.cfgPay())
+		return jsonResp(200, p.cfgPayEdit())
+	case req.Method == "POST" && path == routeP+"/config":
+		return p.updateConfigP(req)
 	case (req.Method == "GET" || req.Method == "POST") && path == routeP+"/preview":
 		return p.handleSync(ctx, req, true)
 	case req.Method == "POST" && path == routeP+"/sync":

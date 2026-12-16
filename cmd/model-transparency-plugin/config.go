@@ -46,6 +46,7 @@ type Config struct {
 	SyncOnStart        bool              `yaml:"sync_on_start"`
 	DryRunOnStart      bool              `yaml:"dry_run_on_start"`
 	IntervalMinutes    int               `yaml:"interval_minutes"`
+	InterceptResponses bool              `yaml:"intercept_responses"`
 	APIKey             string            `yaml:"api_key"`
 	APIKeys            map[string]string `yaml:"api_keys"`
 	UpstreamModelsPath string            `yaml:"upstream_models_path"`

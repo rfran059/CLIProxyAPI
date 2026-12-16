@@ -82,7 +82,8 @@ type abiRegistration struct {
 	Capabilities  abiCapabilities    `json:"capabilities"`
 }
 type abiCapabilities struct {
-	ManagementAPI bool `json:"management_api"`
+	ManagementAPI       bool `json:"management_api"`
+	ResponseInterceptor bool `json:"response_interceptor,omitempty"`
 }
 
 func main() {}
@@ -100,6 +101,7 @@ func retireGeneration() *pluginState {
 	}
 	abiState.inFlight.Wait()
 	stopBg()
+	interceptResetCache()
 	return prevPlugin
 }
 func publishGeneration(host *C.cliproxy_host_api, p *pluginState) {
@@ -185,6 +187,34 @@ func handleABIMethod(ctx context.Context, method string, request []byte) ([]byte
 	switch method {
 	case pluginabi.MethodPluginRegister, pluginabi.MethodPluginReconfigure:
 		return handleReg(request)
+	case pluginabi.MethodResponseInterceptAfter:
+		p, callCtx, done, errP := beginCall()
+		if errP != nil {
+			// Fail open: unregistered / shutting-down interceptor returns
+			// the response untouched.
+			return interceptOKEnv(pluginapi.ResponseInterceptResponse{})
+		}
+		defer done()
+		if !p.interceptsResponses() {
+			// intercept_responses: false suppresses dispatch as well as the
+			// advertised capability (exactly one interceptor stays active).
+			return interceptOKEnv(pluginapi.ResponseInterceptResponse{})
+		}
+		// The fetch must observe BOTH the invocation context and the
+		// generation context (retire cancels callCtx).
+		merged := ctx
+		if merged == nil {
+			merged = context.Background()
+		}
+		callMerge, cancelMerge := context.WithCancel(merged)
+		stopGen := context.AfterFunc(callCtx, cancelMerge)
+		stopInv := context.AfterFunc(merged, cancelMerge)
+		defer func() {
+			stopGen()
+			stopInv()
+			cancelMerge()
+		}()
+		return handleResponseIntercept(callMerge, p, request)
 	}
 	p, callCtx, done, errPlugin := beginCall()
 	if errPlugin != nil {
@@ -264,7 +294,8 @@ func handleReg(request []byte) ([]byte, error) {
 		SchemaVersion: negotiatedPluginSchemaVersion(req.SchemaVersion),
 		Metadata:      p.metadata(),
 		Capabilities: abiCapabilities{
-			ManagementAPI: true,
+			ManagementAPI:       true,
+			ResponseInterceptor: p.interceptsResponses(),
 		},
 	})
 }
