@@ -155,25 +155,14 @@ got_hash="$(sha256sum "$dest_dir/$dll_name" | cut -d' ' -f1)"
 [ "$got_hash" = "$want_hash" ] || { echo "ERROR: installed hash mismatch ($got_hash != $want_hash)" >&2; exit 1; }
 echo "installed sha256 match OK"
 
-echo "== restart core (kill the :8888 listener owner only; GUI respawns)"
-pid="$(netstat -ano | grep ':8888' | grep LISTENING | head -1 | awk '{print $NF}')"
-[ -n "$pid" ] || { echo "ERROR: no :8888 listener found" >&2; exit 1; }
-echo "killing core PID $pid"
-taskkill //PID "$pid" //F >/dev/null 2>&1 || true
-
-echo "== wait for load + verify (loaded and registered versions must both equal $ver)"
-line=""
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-  sleep 2
-  loaded="$(grep -a "pluginhost: plugin loaded plugin_id=pooled-usage" "$log" | tail -1 || true)"
-  registered="$(grep -a "pluginhost: plugin registered plugin_id=pooled-usage" "$log" | tail -1 || true)"
-  case "$loaded" in *"version=$ver "*) load_ok=1;; *) load_ok=0;; esac
-  case "$registered" in *"version=$ver "*) reg_ok=1;; *) reg_ok=0;; esac
-  if [ "$load_ok" = 1 ] && [ "$reg_ok" = 1 ]; then line=ok; break; fi
-  # respawn can lag a few seconds; also new core must hold :8888
-  netstat -ano 2>/dev/null | grep ':8888' | grep -q LISTENING || true
-done
-[ -n "$line" ] || { echo "ERROR: pooled-usage v$ver not confirmed loaded+registered; check $log" >&2; exit 1; }
-echo "VERIFIED: $loaded"
-echo "VERIFIED: $registered"
+port="${EASYCLI_PORT:-8888}"
+live_win="$(cygpath -w "$live_root_default" 2>/dev/null || echo "$live_root_default")"
+restart_helper="$repo/scripts/restart-core.py"
+restart_helper_win="$(cygpath -m "$restart_helper" 2>/dev/null || echo "$restart_helper")"
+[ -f "$restart_helper" ] || { echo "ERROR: missing restart helper: $restart_helper" >&2; exit 1; }
+echo "== restart core (verified :$port listener handle; GUI respawns)"
+python3 "$restart_helper_win" "$live_win" "$port" "$ver" || {
+  echo "ERROR: restart verification failed; see diagnostics above" >&2
+  exit 1
+}
 echo "== done: $dll_name installed and live at version $ver"
