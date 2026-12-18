@@ -162,7 +162,7 @@ func changelogRes(contentType string, body []byte) pluginapi.ManagementResponse 
 		StatusCode: http.StatusOK,
 		Headers: map[string][]string{
 			"Content-Type":            {contentType},
-			"Cache-Control":           {"no-cache"},
+			"Cache-Control":           {"no-store"},
 			"X-Content-Type-Options":  {"nosniff"},
 			"Content-Security-Policy": {"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"},
 		},

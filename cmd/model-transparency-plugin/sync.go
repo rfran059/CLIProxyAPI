@@ -226,17 +226,18 @@ func parseUpM(raw json.RawMessage) upModel {
 			m.Output = cleanStrs(shape.Output)
 		}
 	}
+	archIn, archOut := upArchModalities(obj)
+	if len(m.Input) == 0 && len(archIn) > 0 {
+		m.Input = archIn
+	}
+	if len(m.Output) == 0 && len(archOut) > 0 {
+		m.Output = archOut
+	}
 	if len(m.Input) == 0 && jsonBool(obj["enable_vision_input"]) {
 		m.Input = []string{"text", "image"}
 	}
-	if len(m.Input) == 0 || len(m.Output) == 0 {
-		ai, ao := upArchModalities(obj)
-		if len(m.Input) == 0 {
-			m.Input = ai
-		}
-		if len(m.Output) == 0 {
-			m.Output = ao
-		}
+	if len(m.Input) == 0 && upVisionFlag(obj) {
+		m.Input = []string{"text", "image"}
 	}
 	m.Reasoning = upReasoning(obj)
 	m.Levels = upLevels(obj)
@@ -273,6 +274,22 @@ func upArchModalities(obj map[string]json.RawMessage) (input, output []string) {
 		}
 	}
 	return input, output
+}
+func upVisionFlag(obj map[string]json.RawMessage) bool {
+	for _, key := range []string{
+		"supports_vision",
+		"vision",
+		"vision_enabled",
+		"supports_images",
+		"supports_image_input",
+		"image_input",
+		"image_support",
+	} {
+		if jsonBool(obj[key]) {
+			return true
+		}
+	}
+	return false
 }
 func upReasoning(obj map[string]json.RawMessage) bool {
 	declared := false
