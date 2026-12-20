@@ -57,11 +57,22 @@ ver="$(sed -n 's/^const pluginVersion = "\(.*\)"$/\1/p' cmd/pool-usage-plugin/pl
 dll_name="pooled-usage-v${ver}.dll"
 echo "== pluginVersion: $ver  ->  $dll_name"
 
-live_root_default="${EASYCLI_LIVE_ROOT:-/c/Users/rbf70/Downloads/EasyCLIProxyAPI-v0.3.139-Windows-amd64}"
+live_root_default="${EASYCLI_LIVE_ROOT:-}"
+if [ -n "$live_root_default" ] && command -v cygpath >/dev/null 2>&1; then
+  live_root_default="$(cygpath -m "$live_root_default" 2>/dev/null || echo "$live_root_default")"
+fi
+if [ "$mode" != "--no-install" ]; then
+  [ -n "$live_root_default" ] || { echo "ERROR: set EASYCLI_LIVE_ROOT to the installed EasyCLIProxyAPI root" >&2; exit 1; }
+  [ -f "$live_root_default/cpa-core/cli-proxy-api.exe" ] || { echo "ERROR: EASYCLI_LIVE_ROOT does not look like an EasyCLIProxyAPI root: $live_root_default" >&2; exit 1; }
+fi
 resolved_stage=""
 live_resolved=""
 stage_guard="$repo/scripts/check-stage-target.py"
 stage_guard_win="$(cygpath -m "$stage_guard" 2>/dev/null || echo "$stage_guard")"
+if [ "$mode" = "--stage" ] && [ -z "$live_root_default" ]; then
+  echo "ERROR: set EASYCLI_LIVE_ROOT to the installed EasyCLIProxyAPI root for staging isolation checks" >&2
+  exit 1
+fi
 stage_dest_guard() {
   # Always pass the ORIGINAL configured live path (an alias may be resolved
   # differently later); the helper retains configured + strictly resolved
@@ -94,18 +105,57 @@ if [ "$mode" = "--stage" ]; then
   stage_dest_guard
 fi
 
-export PATH="/c/msys64/mingw64/bin:$PATH"
-export CC="C:/msys64/mingw64/bin/x86_64-w64-mingw32-gcc.exe"
-go_bin='C:/Users/rbf70/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.26.10.windows-amd64/bin/go.exe'
-[ -x "$go_bin" ] || { echo "ERROR: go toolchain not at $go_bin" >&2; exit 1; }
-[ -x "/c/msys64/mingw64/bin/x86_64-w64-mingw32-gcc.exe" ] || { echo "ERROR: MSYS2 gcc not found" >&2; exit 1; }
+mingw_bin="${MINGW_BIN:-/c/msys64/mingw64/bin}"
+if command -v cygpath >/dev/null 2>&1; then
+  case "$mingw_bin" in [A-Za-z]:*) mingw_bin="$(cygpath -u "$mingw_bin" 2>/dev/null || echo "$mingw_bin")" ;; esac
+fi
+export PATH="$mingw_bin:$PATH"
+export CC="${CC:-$mingw_bin/x86_64-w64-mingw32-gcc.exe}"
+go_bin="${GO_BIN:-}"
+if [ -z "$go_bin" ]; then
+  if command -v go >/dev/null 2>&1; then
+    go_bin="$(command -v go)"
+  else
+    go_bin="$(ls "$HOME"/go/pkg/mod/golang.org/toolchain@*/bin/go.exe 2>/dev/null | sort -V | tail -1 || true)"
+  fi
+fi
+[ -n "$go_bin" ] && [ -x "$go_bin" ] || { echo "ERROR: go not found; set GO_BIN or install Go" >&2; exit 1; }
+if command -v cygpath >/dev/null 2>&1; then
+  case "$CC" in
+    [A-Za-z]:*) CC="$(cygpath -u "$CC" 2>/dev/null || echo "$CC")" ;;
+  esac
+fi
+case "$CC" in
+  */*)
+    [ -x "$CC" ] || { echo "ERROR: C compiler path is not executable: $CC" >&2; exit 1; }
+    ;;
+  *)
+    resolved_cc="$(command -v "$CC" 2>/dev/null || true)"
+    [ -n "$resolved_cc" ] || { echo "ERROR: C compiler not found on PATH: $CC; set CC/MINGW_BIN" >&2; exit 1; }
+    CC="$resolved_cc"
+    ;;
+esac
+case "$CC" in
+  /*) : ;;
+  *) CC="$PWD/$CC" ;;
+esac
+if command -v cygpath >/dev/null 2>&1; then
+  CC="$(cygpath -m "$CC" 2>/dev/null || echo "$CC")"
+fi
+case "$CC" in
+  *[[:space:]]*) export CC="\"$CC\"" ;;
+  *) export CC ;;
+esac
 
 echo "== fmt + vet + test"
 GOTOOLCHAIN=local CGO_ENABLED=1 "$go_bin" fmt ./cmd/pool-usage-plugin >/dev/null
 GOTOOLCHAIN=local CGO_ENABLED=1 "$go_bin" vet ./cmd/pool-usage-plugin
 GOTOOLCHAIN=local CGO_ENABLED=1 "$go_bin" test ./cmd/pool-usage-plugin -count=1 | tail -1
 
-out_dir="C:/Users/rbf70/AppData/Local/hermes/cache/scratch/pool-build-out"
+out_dir="$(mktemp -d "${TMPDIR:-/tmp}/pool-build.XXXXXX")/pool-build-out"
+if command -v cygpath >/dev/null 2>&1; then
+  out_dir="$(cygpath -m "$out_dir" 2>/dev/null || echo "$out_dir")"
+fi
 mkdir -p "$out_dir"
 out="$out_dir/$dll_name"
 echo "== build $dll_name"
@@ -141,6 +191,10 @@ if [ -n "$mode" ]; then
   exit 1
 fi
 
+if [ -z "$mode" ] && [ -z "$live_root_default" ]; then
+  echo "ERROR: set EASYCLI_LIVE_ROOT to the installed EasyCLIProxyAPI root" >&2
+  exit 1
+fi
 dest_dir="$live_root_default/cpa-core/plugins/windows/amd64"
 log="$live_root_default/oauth/logs/core-start-output.log"
 mkdir -p "$dest_dir"
