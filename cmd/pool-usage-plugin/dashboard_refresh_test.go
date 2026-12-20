@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -109,7 +108,7 @@ func dashboardTestDB(t *testing.T) (cfgPath string, dbPath string) {
 	// periods include only the recent success.
 	insert := func(ts, input int64, failed, status int) {
 		t.Helper()
-		if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, total_tokens, failed, failure_status) VALUES (?, 'codex', 'model-priced', 'acct-1', ?, ?, ?, ?)`, ts, input, input, failed, status); err != nil {
+		if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, total_tokens, failed, failure_status) VALUES (?, 'example-provider', 'model-priced', 'acct-1', ?, ?, ?, ?)`, ts, input, input, failed, status); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -142,11 +141,10 @@ func decodeDashboard(t *testing.T, resp pluginapi.ManagementResponse) dashboardD
 	return d
 }
 
-// testAccountName matches the dashboard's short account id: the first
-// four bytes of the SHA-256 digest of the raw auth_index, hex encoded.
+// testAccountName matches the dashboard's keyed opaque account presentation;
+// the process-local HMAC key is established by the test state/plugin init.
 func testAccountName(id string) string {
-	digest := sha256.Sum256([]byte(id))
-	return fmt.Sprintf("%x", digest[:4])
+	return dashboardAccountLabel(id)
 }
 
 func findRefreshModel(models []dashboardModel, name string) *dashboardModel {
@@ -192,7 +190,7 @@ func TestDashboardAllSerializesExtremeHistoryBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, total_tokens, cache_creation_tokens) VALUES (-1000, 'codex', 'model-priced', 'acct-1', 4, 4, 0), (0, 'codex', 'model-priced', 'acct-1', 7, 7, 5), (?, 'codex', 'model-priced', 'acct-1', 11, 11, 0)`, int64(math.MaxInt64)); err != nil {
+	if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, total_tokens, cache_creation_tokens) VALUES (-1000, 'example-provider', 'model-priced', 'acct-1', 4, 4, 0), (0, 'example-provider', 'model-priced', 'acct-1', 7, 7, 5), (?, 'example-provider', 'model-priced', 'acct-1', 11, 11, 0)`, int64(math.MaxInt64)); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -442,7 +440,7 @@ func TestDashboardReadHistorySingleSnapshot(t *testing.T) {
 			return
 		}
 		defer writer.Close()
-		_, hookErr = writer.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, total_tokens, failed, failure_status) VALUES (?, 'codex', 'model-priced', 'acct-1', 999, 999, 1, 500)`, insertedMs)
+		_, hookErr = writer.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, total_tokens, failed, failure_status) VALUES (?, 'example-provider', 'model-priced', 'acct-1', 999, 999, 1, 500)`, insertedMs)
 	}
 	t.Cleanup(func() { dashboardBoundsSnapshotHook = nil })
 
@@ -532,15 +530,110 @@ func TestDashboardAdvisoryBreakdownTimeoutPreservesHistory(t *testing.T) {
 	}
 	wantIssues := []string{
 		"Failure status breakdown is unavailable for this range. Usage totals are unaffected.",
+		"Endpoint activity is unavailable for this range. Quota data is unaffected.",
 		"No upstream quota windows reported; quota cards and the windows table are empty.",
 	}
 	if len(d.Issues) != len(wantIssues) {
 		t.Fatalf("issues = %+v, want exact set %q", d.Issues, wantIssues)
 	}
+	if !d.EndpointActivityUnavailable {
+		t.Fatal("canceled overlay must set endpoint_activity_unavailable=true")
+	}
 	for i, want := range wantIssues {
 		if d.Issues[i].Message != want {
 			t.Fatalf("issue[%d] = %q, want %q", i, d.Issues[i].Message, want)
 		}
+	}
+	if d.EndpointActivity == nil {
+		t.Fatal("endpoint_activity should be an initialized empty slice, not silently absent")
+	}
+}
+
+// TestDashboardBreakdownFailureContinuesEndpointOverlay forces only the
+// advisory failure-status query to fail (the schema lacks failure_status) while
+// the history transaction remains usable. The endpoint overlay must still run
+// and produce the real configured usage row; the breakdown warning is retained
+// and no endpoint-activity-unavailable warning is fabricated.
+func TestDashboardBreakdownFailureContinuesEndpointOverlay(t *testing.T) {
+	root := t.TempDir()
+	authDir := filepath.Join(root, "oauth")
+	cfgPath := dashboardTestConfigPath(t, root, `config-version: 8
+host: "127.0.0.1"
+port: 8317
+auth-dir: "`+filepath.ToSlash(authDir)+`"
+api-keys:
+  openai-compatibility:
+    - name: "Breakdown"
+      base-url: "https://breakdown.example/v1"
+      keys:
+        - api-key: "breakdown-key"
+`)
+	cfg, err := readQuotaConfig(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.openaiGroups) != 1 || len(cfg.openaiGroups[0].keyIndices) != 1 {
+		t.Fatalf("groups = %+v", cfg.openaiGroups)
+	}
+	recDir := filepath.Join(root, "usage-records")
+	if err := os.MkdirAll(recDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite3", filepath.Join(recDir, "usage.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Deliberately no failure_status column: summary and endpoint-overlay SQL
+	// remain valid, while only the advisory breakdown query fails.
+	if _, err := db.Exec(`CREATE TABLE usage_events (
+		id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp_ms INTEGER NOT NULL,
+		latency_ms INTEGER NOT NULL DEFAULT 0, ttft_ms INTEGER,
+		failed INTEGER NOT NULL DEFAULT 0, canceled INTEGER NOT NULL DEFAULT 0,
+		generate INTEGER NOT NULL DEFAULT 1,
+		provider TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', auth_index TEXT NOT NULL DEFAULT '',
+		input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
+		reasoning_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+		cache_creation_tokens INTEGER NOT NULL DEFAULT 0, total_tokens INTEGER NOT NULL DEFAULT 0);
+		CREATE TABLE model_prices (
+		model TEXT PRIMARY KEY NOT NULL, prompt_per_1m REAL NOT NULL DEFAULT 0,
+		completion_per_1m REAL NOT NULL DEFAULT 0, cache_read_per_1m REAL NOT NULL DEFAULT 0,
+		cache_creation_per_1m REAL NOT NULL DEFAULT 0, prompt_configured INTEGER NOT NULL DEFAULT 0,
+		completion_configured INTEGER NOT NULL DEFAULT 0, cache_read_configured INTEGER NOT NULL DEFAULT 0,
+		cache_creation_configured INTEGER NOT NULL DEFAULT 0);`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO usage_events (timestamp_ms, provider, model, auth_index, input_tokens, output_tokens, total_tokens) VALUES (?,?,?,?,?,?,?)`,
+		nowMinus60s(), cfg.openaiGroups[0].Provider, "model-priced", cfg.openaiGroups[0].keyIndices[0], 100, 20, 120); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dashboardRealConfigState(t, cfgPath, func(context.Context, quotaConfig) []poolUsageWindow {
+		return []poolUsageWindow{}
+	})
+	d := decodeDashboard(t, serveManagementRequest(dashboardRequest("all")))
+	if d.Summary == nil || d.Summary.Requests != 1 || d.Summary.Tokens != 120 {
+		t.Fatalf("summary = %+v, want 1 request / 120 tokens", d.Summary)
+	}
+	row := findEndpointRow(d.EndpointActivity, cfg.openaiGroups[0].Provider, cfg.openaiGroups[0].keyIndices[0])
+	if row == nil || row.Requests != 1 || row.TotalTokens != 120 || row.Status != "Enabled · usage only" {
+		t.Fatalf("endpoint overlay did not run after breakdown failure: %+v", d.EndpointActivity)
+	}
+	if d.EndpointActivityUnavailable {
+		t.Fatalf("healthy endpoint overlay marked unavailable: %+v", d.Issues)
+	}
+	foundBreakdown, foundEndpointUnavailable := false, false
+	for _, issue := range d.Issues {
+		if strings.Contains(issue.Message, "Failure status breakdown is unavailable") {
+			foundBreakdown = true
+		}
+		if strings.Contains(issue.Message, "Endpoint activity is unavailable") {
+			foundEndpointUnavailable = true
+		}
+	}
+	if !foundBreakdown || foundEndpointUnavailable {
+		t.Fatalf("issues = %+v, want breakdown warning and usable overlay", d.Issues)
 	}
 }
 

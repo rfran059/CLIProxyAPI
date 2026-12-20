@@ -129,8 +129,8 @@ func TestPluginViewShellPublicNoCollect(t *testing.T) {
 		}
 	}
 
-	if strings.Count(body, `class="value">—</div><span class="window-suffix">`) != 2 || strings.Count(body, `quota used" hidden></meter>`) != 2 {
-		t.Fatal("expected two blank usage-tile values with window suffix and hidden meters before unlock")
+	if strings.Count(body, `id="quotaTiles"`) != 1 || strings.Count(body, `class="stat weekly"`) != 0 || strings.Count(body, `quota used" hidden></meter>`) != 0 {
+		t.Fatal("expected one empty generic quota tile container with no static provider tiles before unlock")
 	}
 	for _, want := range []string{`id="accountsGroup"`, `aria-pressed="false"`, `id="modelsGroup"`, "One row per model for the selected period, busiest first."} {
 		if !strings.Contains(body, want) {
@@ -225,14 +225,57 @@ func TestPluginViewShellSecurityContract(t *testing.T) {
 		t.Fatal("shell must clear the in-memory key on lock/401")
 	}
 	// Renders the quota matrix by textContent only.
-	for _, want := range []string{"used", "capacity", "cooldown_accounts", "reported", "accounts", "quota-table", "q-remain", "q-meter", "Not reported", "Combined % left per pool window", "pool-reporting", "metrics sticky", "title-status", "position:sticky", "q-seg", "function tok(", "'Cache','Cost'", "cost_known", "cost_defined", "costCell(", "Cost starts at $0.00 and adds configured model prices where available. A * means pricing is underdefined", "A * on Cost means pricing is underdefined", `id="codex-weekly"`, `id="commandcode-monthly"`, `<span class="window-suffix">(Weekly)</span>`, `<span class="window-suffix">(Monthly)</span>`, `class="value-row"`, ".weekly .value-row{display:flex;align-items:baseline;justify-content:space-between", ".weekly .window-suffix{font-size:clamp(10px,6cqi,12px)", ".metrics{display:flex;flex-wrap:wrap}", ".metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2)", ".metrics .weekly .label{font-size:11px}", "calc(50% - 4px)", "usageTileState(data.windows, 'Codex', 'weekly', 'Weekly', 'codex-weekly')", "usageTileState(data.windows, 'CommandCode', 'monthly', 'Monthly', 'commandcode-monthly')", "function dashUTC(v)", "function restorePeriod()", "data.period !== reqPeriod", "function summaryValues(data)", "function replaceChildrenWith(node, children)", "function tileSnapshot(id)", "var nativeReplaceChildren = Element.prototype.replaceChildren", "--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%)", "meterFillPercent(", "setProperty('--fill-size'", "background-size:var(--fill-size,100% 100%)", "background-repeat:no-repeat", `id="refresh"`, `aria-label="Refresh"`, `>Refresh</span>`, "<option value=\"all\">All</option>", "function quotaTilePercent(used)", "if (used > 999.9) return '999.9%+';", "var displayed = quotaTilePercent(used);", "function load(force)", "function setBusy(busy)", "function validDashboard(data)", "(force ? '&refresh=1' : '')", "refreshBtn.addEventListener('click', function () { load(true); })", "if (periodControl.disabled) return", "grid-template-columns:var(--tile) var(--tile) repeat(4,minmax(0,1fr)) var(--tile)", ".metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0", ".weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}", ".weekly meter{display:block;width:100%;height:5px;margin-top:6px"} {
+	for _, want := range []string{"used", "capacity", "cooldown_accounts", "reported", "accounts", "quota-table", "q-remain", "q-meter", "Not reported", "Combined % left per pool window", "pool-reporting", "metrics sticky", "title-status", "position:sticky", "q-seg", "function tok(", "'Cache','Cost'", "cost_known", "cost_defined", "costCell(", "Cost starts at $0.00 and adds configured model prices where available. A * means pricing is underdefined", "A * on Cost means pricing is underdefined", `id="quotaTiles"`, `class="quota-tiles"`, `function selectSummaryWindows`, `function renderUsageTiles`, `quota-tile-`, `vendorOrder`, `windowOrder`, ".weekly .value-row{display:flex;align-items:baseline;justify-content:space-between", ".weekly .window-suffix{font-size:clamp(10px,6cqi,12px)", ".metrics{--tile:72px;display:flex;flex-wrap:wrap", ".quota-tiles{display:contents}", ".metrics .stat{flex:1 1 0", ".metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2)", ".metrics .weekly .label{font-size:11px}", "calc(50% - 4px)", "renderUsageTiles(data, nextTiles)", "replaceChildrenWith(quotaTiles", "function dashUTC(v)", "function restorePeriod()", "data.period !== reqPeriod", "function summaryValues(data)", "function replaceChildrenWith(node, children)", "var nativeReplaceChildren = Element.prototype.replaceChildren", "--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%)", "meterFillPercent(", "setProperty('--fill-size'", "background-size:var(--fill-size,100% 100%)", "background-repeat:no-repeat", `id="refresh"`, `aria-label="Refresh"`, `>Refresh</span>`, "<option value=\"all\">All</option>", "function quotaTilePercent(used)", "if (used > 999.9) return '999.9%+';", "var displayed = quotaTilePercent(used);", "function load(force)", "function setBusy(busy)", "function validDashboard(data)", "(force ? '&refresh=1' : '')", "refreshBtn.addEventListener('click', function () { load(true); })", "if (periodControl.disabled) return", ".metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0", ".weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}", ".weekly meter{display:block;width:100%;height:5px;margin-top:6px"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("shell missing render field %q", want)
 		}
 	}
-	for _, banned := range []string{"Refresh data", "height:auto;min-height:var(--tile)", ".metrics .weekly{display:flex;flex-direction:column;height:auto", ".metrics .weekly .label span{display:block}", "margin-top:auto;flex-shrink:0", "<div class=\"label\">Codex Usage <span>", "<div class=\"label\">Command Code Usage <span>", "'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title", "bestReported", "subParts.join(' · ')", "subParts.join(' | ')", "status-inline", "statusInlineEl", "grid-template-columns:1fr 1fr 1fr", "justify-content:flex-end;min-width:0", "border-radius:0 0 12px 12px", "circle at 0 0,var(--bg)", "<span>· Weekly</span>", "id=\"commandcode-weekly\"", "renderWeekly", "data-level", "--fill:#ef4444", "dataset.level"} {
+	for _, banned := range []string{"Refresh data", "height:auto;min-height:var(--tile)", ".metrics .weekly{display:flex;flex-direction:column;height:auto", ".metrics .weekly .label span{display:block}", "margin-top:auto;flex-shrink:0", "id=\"codex-weekly\"", "id=\"commandcode-monthly\"", "Codex Usage", "Command Code Usage", "var vendors = ['Codex', 'CommandCode']", "'Codex', 'weekly'", "'CommandCode', 'monthly'", "<div class=\"label\">Codex Usage <span>", "<div class=\"label\">Command Code Usage <span>", "'Vendor','Window','Used','Capacity'", "tightest_remaining", "remaining on tightest", "q-title", "bestReported", "subParts.join(' · ')", "subParts.join(' | ')", "status-inline", "statusInlineEl", "grid-template-columns:1fr 1fr 1fr", "justify-content:flex-end;min-width:0", "border-radius:0 0 12px 12px", "circle at 0 0,var(--bg)", "<span>· Weekly</span>", "id=\"commandcode-weekly\"", "renderWeekly", "data-level", "--fill:#ef4444", "dataset.level"} {
 		if strings.Contains(body, banned) {
 			t.Fatalf("shell still contains removed quota detail %q", banned)
+		}
+	}
+}
+
+func TestPluginViewKeyedIdentifierConsumerContract(t *testing.T) {
+	resp := pluginViewWire(t, pluginapi.ManagementRequest{Method: http.MethodGet, Path: pluginQuotaViewFullResource})
+	if resp.StatusCode != 200 {
+		t.Fatalf("view status = %d", resp.StatusCode)
+	}
+	body := string(resp.Body)
+	// The bundled view is the only dashboard consumer. Its only browser
+	// storage writes are the opt-in management key and local display
+	// preferences; account/endpoint/credential IDs are never persisted or
+	// mapped across the process-local key rotation.
+	if got := strings.Count(body, "localStorage.setItem("); got != 3 {
+		t.Fatalf("localStorage.setItem count = %d, want 3 (opt-in key and grouping prefs only)", got)
+	}
+	for _, want := range []string{
+		"if (rememberCb.checked) localStorage.setItem(STORAGE_KEY,key)",
+		"localStorage.setItem(GROUP_KEY, grouping)",
+		"localStorage.setItem(MODEL_GROUP_KEY, modelGrouping)",
+		"function dashWireEndpointID(v) { return typeof v === 'string' && /^ep-[0-9a-f]{32}$/.test(v); }",
+		"function dashWireCredentialID(v) { return typeof v === 'string' && /^cred-[0-9a-f]{32}$/.test(v); }",
+		"function dashWireAccount(v) { return v === 'Unattributed' || (typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)); }",
+		"typeof e.endpoint === 'string' && dashWireEndpointID(e.endpoint_id)",
+		"typeof e.endpoint_discriminator === 'string' && (e.endpoint_discriminator === '' || dashWireEndpointID(e.endpoint_discriminator))",
+		"var unattributed = e && e.account === 'Unattributed';",
+		"typeof e.host === 'string' &&",
+		"(dashWireCredentialID(e.credential_id) || (unattributed && e.credential_id === '')) &&",
+		"dashWireAccount(e.account)",
+		"typeof a.provider === 'string' && dashWireAccount(a.account)",
+		"!Object.prototype.hasOwnProperty.call(e, 'auth_index')",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("shell missing keyed-consumer contract %q", want)
+		}
+	}
+	for _, banned := range []string{
+		"localStorage.setItem(credential", "localStorage.setItem(endpoint", "localStorage.setItem(account",
+		"account_digest", "crypto.subtle", "sessionStorage",
+	} {
+		if strings.Contains(body, banned) {
+			t.Fatalf("shell contains banned keyed-consumer persistence/alias %q", banned)
 		}
 	}
 }

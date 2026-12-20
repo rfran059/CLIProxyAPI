@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -92,24 +91,80 @@ type dashboardModel struct {
 	CostKnown     bool     `json:"cost_known"`
 	CostDefined   bool     `json:"cost_defined"`
 }
-type dashboardEndpoint struct {
+type dashboardRouteEntry struct {
 	Endpoint string `json:"endpoint"`
 	Status   string `json:"status"`
 }
+
+// dashboardEndpoint is one active endpoint row for the dashboard: config
+// metadata (name/host/provider), the observed usage/cost aggregates for
+// the selected period, and whether a known quota adapter covers it. A
+// usage-only endpoint has HasQuota=false and no quota_vendor; the view
+// renders its activity (requests/tokens/success/cost) and never invents
+// used/capacity/remaining. Disabled config groups and codex auth indices
+// absent from the auth directory are excluded even if historical rows
+// exist, so a disconnected endpoint does not reappear from history.
+type dashboardEndpoint struct {
+	Endpoint              string `json:"endpoint"`
+	EndpointID            string `json:"endpoint_id"`
+	EndpointDiscriminator string `json:"endpoint_discriminator"`
+	Status                string `json:"status"`
+	Name                  string `json:"name"`
+	Provider              string `json:"provider"`
+	Host                  string `json:"host"`
+	// AuthIndex is the raw core credential index. It is required server-side
+	// for joins, attribution, rotation and quota-window matching, but must
+	// never be serialized into any dashboard response. The wire/UI row
+	// identifier is the domain-separated keyed CredentialID below.
+	AuthIndex       string   `json:"-"`
+	CredentialID    string   `json:"credential_id"`
+	Account         string   `json:"account"`
+	HasQuota        bool     `json:"has_quota"`
+	QuotaVendor     string   `json:"quota_vendor"`
+	Requests        int64    `json:"requests"`
+	Failed          int64    `json:"failed"`
+	Canceled        int64    `json:"canceled"`
+	TotalTokens     int64    `json:"total_tokens"`
+	InputTokens     int64    `json:"input_tokens"`
+	OutputTokens    int64    `json:"output_tokens"`
+	CacheReadTokens int64    `json:"cache_read_tokens"`
+	Cost            *float64 `json:"cost"`
+	CostKnown       bool     `json:"cost_known"`
+	CostDefined     bool     `json:"cost_defined"`
+}
+
 type dashboardIssue struct {
 	Severity string `json:"severity"`
 	Message  string `json:"message"`
 }
 type dashboardData struct {
-	Windows   []poolUsageWindow   `json:"windows"`
-	Summary   *dashboardCount     `json:"summary"`
-	Endpoints []dashboardEndpoint `json:"endpoints"`
-	Accounts  []dashboardAccount  `json:"accounts"`
-	Models    []dashboardModel    `json:"models"`
-	Issues    []dashboardIssue    `json:"issues"`
-	Period    string              `json:"period"`
-	First     *time.Time          `json:"history_start"`
-	Last      *time.Time          `json:"history_latest"`
+	Windows []poolUsageWindow `json:"windows"`
+	Summary *dashboardCount   `json:"summary"`
+	// Endpoints is the documented legacy property: static route-access
+	// entries plus enabled-upstream entries from the legacy nested
+	// api-keys.openai-compatibility config layout HEAD read. Routes carries
+	// the static route-access list only; active endpoint rows live in
+	// EndpointActivity and are never conflated with route access.
+	Endpoints                 []dashboardRouteEntry `json:"endpoints"`
+	Routes                    []dashboardRouteEntry `json:"routes"`
+	EndpointActivity          []dashboardEndpoint   `json:"endpoint_activity"`
+	EndpointActivityTruncated int                   `json:"endpoint_activity_truncated"`
+	// EndpointActivityUnavailable is true when the endpoint usage overlay
+	// (or the whole history read) could not run: configured rows are still
+	// present, but their zero request/token/cost fields are unknown rather
+	// than verified idle activity. The view renders those metrics as —/Unknown
+	// and shows the availability warning; a healthy idle row keeps false.
+	EndpointActivityUnavailable bool `json:"endpoint_activity_unavailable"`
+	// configuredEndpointSelection is request-local bounded configured
+	// candidate materialization shared by the initial response, healthy
+	// overlay and fallback paths; it is never serialized.
+	configuredEndpointSelection *dashboardConfiguredEndpointSelection
+	Accounts                    []dashboardAccount `json:"accounts"`
+	Models                      []dashboardModel   `json:"models"`
+	Issues                      []dashboardIssue   `json:"issues"`
+	Period                      string             `json:"period"`
+	First                       *time.Time         `json:"history_start"`
+	Last                        *time.Time         `json:"history_latest"`
 }
 
 // dashboardHistoryTime converts a saved history bound to the wire shape.
@@ -185,18 +240,41 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	if windows == nil {
 		windows = []poolUsageWindow{}
 	}
-	d := dashboardData{Windows: windows, Period: period, Endpoints: dashboardEndpoints(path), Accounts: []dashboardAccount{}, Models: []dashboardModel{}, Issues: []dashboardIssue{}}
+	staticRoutes := dashboardStaticRoutes()
+	legacyEndpoints := dashboardLegacyEndpoints(path)
+	selection := dashboardPrepareConfiguredEndpointSelection(cfg, windows, quotaMaxEndpointEntries)
+	configuredActivity := make([]dashboardEndpoint, len(selection.rows))
+	copy(configuredActivity, selection.rows)
+	dashboardDisambiguateEndpointLabels(configuredActivity)
+	d := dashboardData{
+		Windows:                     windows,
+		Period:                      period,
+		Endpoints:                   legacyEndpoints,
+		Routes:                      staticRoutes,
+		EndpointActivity:            configuredActivity,
+		EndpointActivityTruncated:   selection.truncated,
+		configuredEndpointSelection: &selection,
+		Accounts:                    []dashboardAccount{},
+		Models:                      []dashboardModel{},
+		Issues:                      []dashboardIssue{},
+	}
 	now := time.Now()
 	// The deadline is a test seam; production uses the default 3s history
 	// budget. Advisory failures below no longer depend on this deadline:
 	// once summary/accounts/models are assembled they cannot be discarded.
+	// Configured endpoint rows are built from config above, so a missing or
+	// unreadable history DB preserves them with zero/unknown activity.
 	ctx, cancel := dashboardHistoryContextFactory()
 	defer cancel()
-	if err = dashboardReadHistory(ctx, filepath.Join(filepath.Dir(filepath.Dir(path)), "usage-records", "usage.db"), now, span, &d); err != nil {
+	if err = dashboardReadHistory(ctx, filepath.Join(filepath.Dir(filepath.Dir(path)), "usage-records", "usage.db"), cfg, now, span, &d); err != nil {
 		d.Summary = nil
 		d.Accounts = []dashboardAccount{}
 		d.Models = []dashboardModel{}
-		d.Issues = append(d.Issues, dashboardIssue{"warn", "EasyCPA request history is unavailable. Quota data is unaffected."})
+		d.EndpointActivityUnavailable = true
+		d.Issues = append(d.Issues,
+			dashboardIssue{"warn", "EasyCPA request history is unavailable. Quota data is unaffected."},
+			dashboardIssue{"warn", "Endpoint activity is unavailable for this range. Quota data is unaffected."},
+		)
 	}
 	for _, w := range windows {
 		if w.Reported < w.Accounts {
@@ -216,13 +294,31 @@ func serveDashboard(req pluginapi.ManagementRequest) pluginapi.ManagementRespons
 	return pluginapi.ManagementResponse{StatusCode: 200, Headers: jsonHeaders(), Body: body}
 }
 
-func dashboardEndpoints(path string) []dashboardEndpoint {
-	result := []dashboardEndpoint{{"GET /v1/models", "Core catalog"}, {"POST /v1/chat/completions", "Core API"}, {"POST /v1/responses", "Core API"}, {"POST /v1/messages", "Core API"}, {"GET /v0/resource/plugins/pooled-usage/quota", "Client key"}, {"GET /v0/management" + dashboardRoute, "Management key"}}
-	if _, err := quotaFileSizeWithin(path, quotaMaxConfigBytes); err != nil {
+func dashboardStaticRoutes() []dashboardRouteEntry {
+	return []dashboardRouteEntry{
+		{"GET /v1/models", "Core catalog"},
+		{"POST /v1/chat/completions", "Core API"},
+		{"POST /v1/responses", "Core API"},
+		{"POST /v1/messages", "Core API"},
+		{"GET /v0/resource/plugins/pooled-usage/quota", "Client key"},
+		{"GET /v0/management" + dashboardRoute, "Management key"},
+	}
+}
+
+// dashboardLegacyEndpoints reproduces HEAD's documented legacy `endpoints`
+// response list: the static route entries plus one "Enabled upstream" entry
+// (name · hostname) for each enabled group in the nested
+// api-keys.openai-compatibility config layout the old handler read. Modern
+// top-level openai-compatibility groups are not added here (HEAD did not
+// read them); they appear in active endpoint_activity instead. Routes stays
+// exclusively the static route-access list.
+func dashboardLegacyEndpoints(path string) []dashboardRouteEntry {
+	result := dashboardStaticRoutes()
+	if _, errSize := quotaFileSizeWithin(path, quotaMaxConfigBytes); errSize != nil {
 		return result
 	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
+	raw, errRead := os.ReadFile(path)
+	if errRead != nil {
 		return result
 	}
 	var doc struct {
@@ -237,15 +333,15 @@ func dashboardEndpoints(path string) []dashboardEndpoint {
 	if yaml.Unmarshal(raw, &doc) != nil {
 		return result
 	}
-	for _, g := range doc.APIKeys.Groups {
-		if g.Disabled {
+	for _, group := range doc.APIKeys.Groups {
+		if group.Disabled {
 			continue
 		}
-		u, err := url.Parse(g.Base)
-		if err != nil || u.Hostname() == "" {
+		u, errParse := url.Parse(group.Base)
+		if errParse != nil || u.Hostname() == "" {
 			continue
 		}
-		result = append(result, dashboardEndpoint{g.Name + " · " + u.Hostname(), "Enabled upstream"})
+		result = append(result, dashboardRouteEntry{group.Name + " · " + u.Hostname(), "Enabled upstream"})
 	}
 	return result
 }
@@ -272,8 +368,183 @@ var dashboardHistoryContextFactory = func() (context.Context, context.CancelFunc
 }
 var dashboardBeforeFailureBreakdownHook func()
 var dashboardAfterFailureBreakdownHook func()
+var dashboardBeforeEndpointActivityHook func()
 
-func dashboardReadHistory(ctx context.Context, path string, now time.Time, span time.Duration, d *dashboardData) error {
+// dashboardHistoryMaxConcurrentSnapshots bounds live SQLite history reads.
+// Each snapshot uses spill-capable temp files and bounded page caches, so
+// concurrent dashboards cannot multiply unbounded in-memory aggregate work.
+// A queued request waits only until its context deadline (or the production
+// history budget); on timeout it returns an error so existing degraded
+// response semantics preserve configured endpoint rows and warnings.
+const dashboardHistoryMaxConcurrentSnapshots = 2
+const dashboardHistoryTempStore = "FILE"
+const dashboardHistoryCacheSizeKiB = 8192
+const dashboardHistoryTempCacheSizeKiB = 8192
+const dashboardHistoryBusyTimeoutMs = 1000
+
+var dashboardHistorySnapshotSlots = make(chan struct{}, dashboardHistoryMaxConcurrentSnapshots)
+
+// dashboardHistoryBusyTimeoutForContext computes the bounded snapshot busy
+// timeout min(1000ms, remaining history deadline) for setup/readback.
+func dashboardHistoryBusyTimeoutForContext(ctx context.Context) (int, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	timeout := dashboardHistoryBusyTimeoutMs
+	if deadline, hasDeadline := ctx.Deadline(); hasDeadline {
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return 0, context.DeadlineExceeded
+		}
+		ms := remaining.Milliseconds()
+		if ms < 1 {
+			return 0, context.DeadlineExceeded
+		}
+		if ms < int64(timeout) {
+			timeout = int(ms)
+		}
+	}
+	return timeout, nil
+}
+
+// dashboardHistoryApplyBusyBudget disables SQLite's native busy wait before
+// each snapshot data query. SQLite's default busy callback can be invoked once
+// per internal schema/pager lock attempt during one read, so a nonzero
+// PRAGMA busy_timeout near the shared deadline can multiply past the budget
+// even when the Go context has expired (measured ~500ms for a 120ms timeout).
+// An immediate SQLITE_BUSY through the existing degraded path is bounded; the
+// snapshot initializer separately records the intended bounded busy timeout
+// min(1000ms, remaining deadline) for normal snapshots.
+func dashboardHistoryApplyBusyBudget(ctx context.Context, db dashboardQuerier) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	var exec interface {
+		ExecContext(context.Context, string, ...any) (sql.Result, error)
+	}
+	switch q := db.(type) {
+	case *sql.Tx:
+		exec = q
+	case *sql.Conn:
+		exec = q
+	default:
+		return nil
+	}
+	_, err := exec.ExecContext(ctx, `PRAGMA busy_timeout=0`)
+	return err
+}
+
+// dashboardHistoryInitializeBusyBudget installs the bounded snapshot busy
+// timeout min(1000ms, remaining history deadline) during setup; resource and
+// readback proofs observe this effective value on the real transaction.
+func dashboardHistoryInitializeBusyBudget(ctx context.Context, db dashboardQuerier) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var exec interface {
+		ExecContext(context.Context, string, ...any) (sql.Result, error)
+	}
+	switch q := db.(type) {
+	case *sql.Tx:
+		exec = q
+	case *sql.Conn:
+		exec = q
+	default:
+		return nil
+	}
+	timeout, err := dashboardHistoryBusyTimeoutForContext(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = exec.ExecContext(ctx, fmt.Sprintf(`PRAGMA busy_timeout=%d`, timeout))
+	return err
+}
+
+// dashboardHistorySnapshotSetupHook is nil in production. Tests use it to
+// deterministically simulate contention/cancellation during per-snapshot
+// setup after a slot is acquired, and to observe effective SQLite PRAGMAs on
+// the real snapshot transaction without changing production behavior.
+var dashboardHistorySnapshotSetupHook func(ctx context.Context, tx *sql.Tx) error
+
+// dashboardInitializeHistorySnapshot applies the bounded, spill-capable
+// snapshot settings with the request context so the shared history deadline
+// can interrupt an in-flight setup statement. The helper is also used by the
+// production-indexed resource proof to read back and assert the effective
+// temp_store/cache_size/temp.cache_size values on a real snapshot transaction.
+func dashboardInitializeHistorySnapshot(ctx context.Context, tx *sql.Tx) error {
+	if err := dashboardHistoryInitializeBusyBudget(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA temp_store=%s; PRAGMA cache_size=-%d; PRAGMA temp.cache_size=-%d`,
+		dashboardHistoryTempStore, dashboardHistoryCacheSizeKiB, dashboardHistoryTempCacheSizeKiB)); err != nil {
+		return err
+	}
+	if dashboardHistorySnapshotSetupHook != nil {
+		return dashboardHistorySnapshotSetupHook(ctx, tx)
+	}
+	return nil
+}
+
+func dashboardAcquireHistorySnapshotSlot(ctx context.Context) (func(), error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	acquire := false
+	select {
+	case dashboardHistorySnapshotSlots <- struct{}{}:
+		acquire = true
+	default:
+	}
+	if !acquire {
+		timer := time.NewTimer(dashboardHistoryTimeout)
+		defer timer.Stop()
+		select {
+		case dashboardHistorySnapshotSlots <- struct{}{}:
+			acquire = true
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-timer.C:
+			return nil, context.DeadlineExceeded
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		<-dashboardHistorySnapshotSlots
+		return nil, err
+	}
+	return func() { <-dashboardHistorySnapshotSlots }, nil
+}
+
+// dashboardHistorySnapshotDSN opens the read-only snapshot with SQLite's
+// busy timeout disabled for connection open only. SQLite's driver Open runs
+// schema pragmas outside any Go context and can otherwise multiply busy waits
+// beyond the remaining history budget; dashboardInitializeHistorySnapshot
+// immediately applies the effective bounded busy timeout
+// (min(dashboardHistoryBusyTimeoutMs, remaining deadline)) before any data
+// query, so normal snapshots retain the 1000ms busy handling budget.
+func dashboardHistorySnapshotDSN(path string) string {
+	p := filepath.ToSlash(path)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p
+	}
+	u := url.URL{Scheme: "file", Path: p, RawQuery: "mode=ro&_query_only=1&_busy_timeout=0"}
+	return u.String()
+}
+
+// dashboardHistorySnapshotOpen is production sql.Open("sqlite3", dsn). Tests
+// may replace it with a deterministic database/sql driver interceptor to prove
+// in-flight snapshot setup ExecContext calls receive and honor the history
+// context; the default is inert in production.
+var dashboardHistorySnapshotOpen = func(dsn string) (*sql.DB, error) {
+	return sql.Open("sqlite3", dsn)
+}
+
+func dashboardReadHistory(ctx context.Context, path string, cfg quotaConfig, now time.Time, span time.Duration, d *dashboardData) error {
 	st, err := os.Lstat(path)
 	if err != nil {
 		return err
@@ -281,12 +552,15 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	if !st.Mode().IsRegular() {
 		return fmt.Errorf("not a regular database")
 	}
-	p := filepath.ToSlash(path)
-	if !strings.HasPrefix(p, "/") {
-		p = "/" + p
+	releaseSnapshot, err := dashboardAcquireHistorySnapshotSlot(ctx)
+	if err != nil {
+		return err
 	}
-	uri := url.URL{Scheme: "file", Path: p, RawQuery: "mode=ro&_query_only=1&_busy_timeout=1000"}
-	db, err := sql.Open("sqlite3", uri.String())
+	defer releaseSnapshot()
+	if err = ctx.Err(); err != nil {
+		return err
+	}
+	db, err := dashboardHistorySnapshotOpen(dashboardHistorySnapshotDSN(path))
 	if err != nil {
 		return err
 	}
@@ -297,6 +571,13 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Keep temp storage spill-capable and bound both main and temp page
+	// caches per snapshot (8 MiB each; snapshot concurrency is separately
+	// capped above). This avoids unbounded temp_store=MEMORY allocations
+	// while still keeping indexed history reads within the shared 3s budget.
+	if err = dashboardInitializeHistorySnapshot(ctx, tx); err != nil {
+		return err
+	}
 	var first, last sql.NullInt64
 	boundsQuery := "SELECT min(timestamp_ms),max(timestamp_ms) FROM usage_events"
 	if span <= 0 {
@@ -304,6 +585,9 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		// the epoch-zero cutoff are excluded from totals and therefore from
 		// the reported history bounds too.
 		boundsQuery += " WHERE timestamp_ms >= 0"
+	}
+	if err = dashboardHistoryApplyBusyBudget(ctx, tx); err != nil {
+		return err
 	}
 	if err = tx.QueryRowContext(ctx, boundsQuery).Scan(&first, &last); err != nil {
 		return err
@@ -331,7 +615,10 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	if span > 0 && (!first.Valid || first.Int64 > sinceMs) {
 		d.Issues = append(d.Issues, dashboardIssue{"warn", "Saved history does not cover the full selected range; older requests may be missing from the totals."})
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT coalesce(provider,''),coalesce(auth_index,''),count(*),
+	if err = dashboardHistoryApplyBusyBudget(ctx, tx); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT coalesce(provider,''),`+dashboardAttributionAuthIndexSQL+`,count(*),
   sum(CASE WHEN failed<>0 AND coalesce(canceled,0)=0 THEN 1 ELSE 0 END),
   sum(CASE WHEN canceled<>0 THEN 1 ELSE 0 END),coalesce(sum(total_tokens),0),
   coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),coalesce(sum(cache_creation_tokens),0)
@@ -350,8 +637,7 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 		}
 		a.Account = "Unattributed"
 		if id != "" {
-			digest := sha256.Sum256([]byte(id))
-			a.Account = fmt.Sprintf("%x", digest[:4])
+			a.Account = dashboardAccountLabel(id)
 		}
 		total.Requests += m.Requests
 		total.Failed += m.Failed
@@ -388,36 +674,64 @@ func dashboardReadHistory(ctx context.Context, path string, now time.Time, span 
 	if dashboardBeforeFailureBreakdownHook != nil {
 		dashboardBeforeFailureBreakdownHook()
 	}
-	issues, err := tx.QueryContext(ctx, `SELECT failure_status,count(*) FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND failed<>0 AND coalesce(canceled,0)=0 AND failure_status>0 GROUP BY 1 ORDER BY count(*) DESC LIMIT 8`, sinceMs, untilMs)
+	var issues *sql.Rows
+	if err = dashboardHistoryApplyBusyBudget(ctx, tx); err == nil {
+		issues, err = tx.QueryContext(ctx, `SELECT failure_status,count(*) FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? AND failed<>0 AND coalesce(canceled,0)=0 AND failure_status>0 GROUP BY 1 ORDER BY count(*) DESC LIMIT 8`, sinceMs, untilMs)
+	}
+	breakdownWarned := false
+	warnBreakdown := func() {
+		if breakdownWarned {
+			return
+		}
+		breakdownWarned = true
+		// The failure breakdown is advisory. Losing it must not discard the
+		// already-read summary, accounts, models, or the endpoint overlay.
+		d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
+	}
 	if err != nil {
-		// The failure breakdown is advisory. Losing it must not discard
-		// the already-read summary, accounts and models. A read-only tx
-		// commit can itself fail once ctx expired; that must not leak to
-		// the handler as a history failure.
-		d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
-		_ = tx.Commit()
-		return nil
-	}
-	defer issues.Close()
-	for issues.Next() {
-		var code, n int
-		if err = issues.Scan(&code, &n); err != nil {
-			d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
-			_ = issues.Close()
-			_ = tx.Commit()
-			return nil
+		warnBreakdown()
+	} else {
+		for issues.Next() {
+			var code, n int
+			if err = issues.Scan(&code, &n); err != nil {
+				warnBreakdown()
+				break
+			}
+			if code == 429 || code >= 500 || n >= 3 {
+				d.Issues = append(d.Issues, dashboardIssue{"warn", fmt.Sprintf("HTTP %d: %d failed requests in this range (%s).", code, n, failureHint(code))})
+			}
 		}
-		if code == 429 || code >= 500 || n >= 3 {
-			d.Issues = append(d.Issues, dashboardIssue{"warn", fmt.Sprintf("HTTP %d: %d failed requests in this range (%s).", code, n, failureHint(code))})
+		if err = issues.Err(); err != nil {
+			warnBreakdown()
 		}
-	}
-	if err = issues.Err(); err != nil {
-		d.Issues = append(d.Issues, dashboardIssue{"warn", "Failure status breakdown is unavailable for this range. Usage totals are unaffected."})
 		_ = issues.Close()
-		_ = tx.Commit()
-		return nil
 	}
-	_ = issues.Close()
+	// The endpoint overlay runs after the failure breakdown has been read and
+	// appended, even when that advisory breakdown failed. It is advisory too:
+	// if its bounded SQL work fails or the history deadline expires, the
+	// fallback keeps already-built configured rows and truncation signaling,
+	// and existing summary/account/model/breakdown diagnostics are never
+	// erased. If the context is unusable, the fallback adds an explicit
+	// endpoint-activity-unavailable warning rather than silently reporting
+	// zero rows.
+	if dashboardBeforeEndpointActivityHook != nil {
+		dashboardBeforeEndpointActivityHook()
+	}
+	if err := dashboardReadEndpointActivity(ctx, tx, sinceMs, untilMs, cfg, d.Windows, d); err != nil {
+		// Keep the configured endpoint rows built before the DB read; only
+		// the usage overlay is unavailable, so row metrics are unknown rather
+		// than verified active/idle usage.
+		d.EndpointActivityUnavailable = true
+		if d.EndpointActivity == nil {
+			selection := dashboardConfiguredEndpointSelectionFor(d, cfg, d.Windows)
+			rows := make([]dashboardEndpoint, len(selection.rows))
+			copy(rows, selection.rows)
+			dashboardDisambiguateEndpointLabels(rows)
+			d.EndpointActivity = rows
+			d.EndpointActivityTruncated = selection.truncated
+		}
+		d.Issues = append(d.Issues, dashboardIssue{"warn", "Endpoint activity is unavailable for this range. Quota data is unaffected."})
+	}
 	if dashboardAfterFailureBreakdownHook != nil {
 		dashboardAfterFailureBreakdownHook()
 	}
@@ -456,6 +770,9 @@ func dashboardPriceFor(prices map[string]dashboardPrice, model string) (dashboar
 // else is an error the caller surfaces as a degraded cost view.
 func dashboardLoadPrices(ctx context.Context, db dashboardQuerier) (map[string]dashboardPrice, error) {
 	prices := map[string]dashboardPrice{}
+	if err := dashboardHistoryApplyBusyBudget(ctx, db); err != nil {
+		return nil, err
+	}
 	prows, err := db.QueryContext(ctx, `SELECT model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured FROM model_prices`)
 	if err != nil {
 		if strings.Contains(err.Error(), "no such table") {
@@ -554,6 +871,9 @@ func dashboardReadModels(ctx context.Context, db dashboardQuerier, sinceMs, unti
 	if err != nil {
 		return err
 	}
+	if err := dashboardHistoryApplyBusyBudget(ctx, db); err != nil {
+		return err
+	}
 	rows, err := db.QueryContext(ctx, `SELECT coalesce(model,''),coalesce(provider,''),count(*),
   sum(CASE WHEN failed<>0 AND coalesce(canceled,0)=0 THEN 1 ELSE 0 END),
   sum(CASE WHEN canceled<>0 THEN 1 ELSE 0 END),coalesce(sum(total_tokens),0),
@@ -633,7 +953,10 @@ func dashboardReadAccountCosts(ctx context.Context, db dashboardQuerier, sinceMs
 	if err != nil {
 		return err
 	}
-	rows, err := db.QueryContext(ctx, `SELECT coalesce(provider,''),coalesce(auth_index,''),coalesce(model,''),
+	if err := dashboardHistoryApplyBusyBudget(ctx, db); err != nil {
+		return err
+	}
+	rows, err := db.QueryContext(ctx, `SELECT coalesce(provider,''),`+dashboardAttributionAuthIndexSQL+`,coalesce(model,''),
   coalesce(sum(input_tokens),0),coalesce(sum(output_tokens),0),coalesce(sum(cache_read_tokens),0),coalesce(sum(cache_creation_tokens),0)
   FROM usage_events WHERE timestamp_ms BETWEEN ? AND ? GROUP BY 1,2,3`, sinceMs, untilMs)
 	if err != nil {
@@ -652,8 +975,7 @@ func dashboardReadAccountCosts(ctx context.Context, db dashboardQuerier, sinceMs
 		}
 		account := "Unattributed"
 		if authIndex != "" {
-			digest := sha256.Sum256([]byte(authIndex))
-			account = fmt.Sprintf("%x", digest[:4])
+			account = dashboardAccountLabel(authIndex)
 		}
 		key := acctKey{provider, account}
 		seen[key] = true

@@ -241,6 +241,51 @@ func TestQuotaLoopbackHostVariants(t *testing.T) {
 	}
 }
 
+func TestQuotaEndpointHostnameIDNARootDotNormalization(t *testing.T) {
+	tooLongLabel := strings.Repeat("a", 64) + ".example"
+	tooLongHost := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", 65)
+	for _, host := range []string{
+		"example.com",
+		"Example.COM.",
+		"localhost",
+		"127.0.0.1",
+		"xn--bcher-kva.example",
+		"xn--bcher-kva.example.",
+		"bücher.example",
+		"bücher.example。",
+		"example.com.",
+		"example.com。",
+	} {
+		if !quotaEndpointHostnameUsable(host) {
+			t.Errorf("quotaEndpointHostnameUsable(%q) = false, want true", host)
+		}
+	}
+	for _, host := range []string{
+		"",
+		".",
+		"..",
+		"example.com..",
+		"example.com...",
+		"example.com。.",
+		"example.com.。",
+		"bücher.example。。",
+		"bücher.example。..",
+		".example.com",
+		"。example.com",
+		"example..com",
+		"example。。com",
+		"-bad.example",
+		"bad-.example",
+		tooLongLabel,
+		tooLongHost,
+		"exa_mple.example",
+	} {
+		if quotaEndpointHostnameUsable(host) {
+			t.Errorf("quotaEndpointHostnameUsable(%q) = true, want false", host)
+		}
+	}
+}
+
 func TestQuotaConfigSkipsDisabledAndWrongBase(t *testing.T) {
 	cfg, _ := quotaTestSetup(t)
 	if len(cfg.goat) != 3 {

@@ -4,10 +4,8 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"math"
 	"path/filepath"
 	"strings"
@@ -75,29 +73,26 @@ func insertEventWithAccount(t *testing.T, db *sql.DB, ts int64, model, provider,
 func TestDashboardReadAccountCosts(t *testing.T) {
 	db := testModelDB(t)
 	now := time.Now().UnixMilli()
-	// acct-1 (codex): model-a priced ($2 prompt / $4 completion per 1M)
+	// acct-1 (example-provider): model-a priced ($2 prompt / $4 completion per 1M)
 	// plus a free model ($0 configured). Cost sums both slices.
-	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-1", 2000, 500, 1000, 0)
-	insertEventWithAccount(t, db, now-1000, "vendor/free-model:free", "codex", "acct-1", 2000, 100, 1500, 0)
-	// acct-2 (codex): one priced slice, one unpriced model. $0.00 base:
+	insertEventWithAccount(t, db, now-1000, "model-a", "example-provider", "acct-1", 2000, 500, 1000, 0)
+	insertEventWithAccount(t, db, now-1000, "vendor/free-model:free", "example-provider", "acct-1", 2000, 100, 1500, 0)
+	// acct-2 (example-provider): one priced slice, one unpriced model. $0.00 base:
 	// the unpriced slice adds $0, so only the model-a slice prices.
 	// model-a: uncached 1000/1e6*2 + output 100/1e6*4 = 0.0024.
-	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-2", 1000, 100, 0, 0)
-	insertEventWithAccount(t, db, now-1000, "model-b", "codex", "acct-2", 500, 100, 0, 0)
+	insertEventWithAccount(t, db, now-1000, "model-a", "example-provider", "acct-2", 1000, 100, 0, 0)
+	insertEventWithAccount(t, db, now-1000, "model-b", "example-provider", "acct-2", 500, 100, 0, 0)
 	// acct-3 (openai-compatible): priced via suffix fallback only.
 	insertEventWithAccount(t, db, now-1000, "vendor/free-model:free", "openai-compatible-x", "acct-3", 1000, 50, 500, 0)
 	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-a', 2, 4, 0, 0, 1, 1, 1, 1), ('vendor/free-model', 0, 0, 0, 0, 1, 1, 1, 1)`); err != nil {
 		t.Fatal(err)
 	}
-	acctName := func(id string) string {
-		digest := sha256.Sum256([]byte(id))
-		return fmt.Sprintf("%x", digest[:4])
-	}
+	acctName := func(id string) string { return dashboardAccountLabel(id) }
 	d := &dashboardData{Accounts: []dashboardAccount{
-		{Provider: "codex", Account: acctName("acct-1")},
-		{Provider: "codex", Account: acctName("acct-2")},
+		{Provider: "example-provider", Account: acctName("acct-1")},
+		{Provider: "example-provider", Account: acctName("acct-2")},
 		{Provider: "openai-compatible-x", Account: acctName("acct-3")},
-		{Provider: "codex", Account: "Unattributed"},
+		{Provider: "example-provider", Account: "Unattributed"},
 	}}
 	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
 		t.Fatal(err)
@@ -130,21 +125,18 @@ func TestDashboardReadAccountCostsMissingPricesTable(t *testing.T) {
 	// reader AND (below) the model reader see the same usage with
 	// NO model_prices table at all.
 	insertEventWithAccount(t, db, now-1000, "vendor/free-thing:free", "openai-compatible-x", "acct-free", 1000, 100, 0, 0)
-	insertEventWithAccount(t, db, now-1000, "model-a", "codex", "acct-1", 1000, 100, 0, 0)
+	insertEventWithAccount(t, db, now-1000, "model-a", "example-provider", "acct-1", 1000, 100, 0, 0)
 	// Model-reader rows (auth_index empty) for the same two ids, so
 	// dashboardReadModels can be exercised against the missing table.
 	insertEvent(t, db, now-1000, "vendor/free-thing:free", "openai-compatible-x", &lat, &ttft, 1000, 100, 0, 0, 0, 0, 0)
-	insertEvent(t, db, now-1000, "model-a", "codex", &lat, &ttft, 1000, 100, 0, 0, 0, 0, 0)
+	insertEvent(t, db, now-1000, "model-a", "example-provider", &lat, &ttft, 1000, 100, 0, 0, 0, 0, 0)
 	if _, err := db.Exec(`DROP TABLE model_prices`); err != nil {
 		t.Fatal(err)
 	}
-	acctName := func(id string) string {
-		digest := sha256.Sum256([]byte(id))
-		return fmt.Sprintf("%x", digest[:4])
-	}
+	acctName := func(id string) string { return dashboardAccountLabel(id) }
 	d := &dashboardData{Accounts: []dashboardAccount{
 		{Provider: "openai-compatible-x", Account: acctName("acct-free")},
-		{Provider: "codex", Account: acctName("acct-1")},
+		{Provider: "example-provider", Account: acctName("acct-1")},
 	}}
 	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
 		t.Fatal(err)
@@ -188,8 +180,8 @@ func TestDashboardReadModelsRatesAndCost(t *testing.T) {
 	// generating, with output and positive latency), matching the
 	// core's usage_rollups_30m tps_* definitions: the failed row below
 	// carries 10 s of latency that must not dilute tok/s or averages.
-	insertEvent(t, db, now-1000, "model-a", "codex", &lat1, &ttft1, 2000, 500, 800, 0, 100, 0, 0)
-	insertEvent(t, db, now-500, "model-a", "codex", &lat2, &ttft2, 1000, 300, 200, 50, 0, 1, 0)
+	insertEvent(t, db, now-1000, "model-a", "example-provider", &lat1, &ttft1, 2000, 500, 800, 0, 100, 0, 0)
+	insertEvent(t, db, now-500, "model-a", "example-provider", &lat2, &ttft2, 1000, 300, 200, 50, 0, 1, 0)
 	// model-b: no price row at all -> $0.00 base, known zero (never dash).
 	insertEvent(t, db, now-1000, "model-b", "openai-compatible-ccf1", &lat1, &ttft1, 500, 100, 0, 0, 0, 0, 0)
 	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-a', 2, 4, 0, 0.5, 1, 1, 1, 1)`); err != nil {
@@ -261,8 +253,8 @@ func TestDashboardReadModelsCostGating(t *testing.T) {
 	// model-d: prompt/completion configured ($2/$4), cache-read used
 	// but unconfigured -> only the configured part prices:
 	// uncached 500/1e6*2 + output 100/1e6*4 = 0.0014, cache-read $0.
-	insertEvent(t, db, now-1000, "model-c", "codex", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
-	insertEvent(t, db, now-1000, "model-d", "codex", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
+	insertEvent(t, db, now-1000, "model-c", "example-provider", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
+	insertEvent(t, db, now-1000, "model-d", "example-provider", &lat, &ttft, 1000, 100, 500, 0, 0, 0, 0)
 	if _, err := db.Exec(`INSERT INTO model_prices (model, prompt_per_1m, completion_per_1m, cache_read_per_1m, cache_creation_per_1m, prompt_configured, completion_configured, cache_read_configured, cache_creation_configured) VALUES ('model-c', 2, 4, 1, 1, 0, 0, 0, 0), ('model-d', 2, 4, 0, 0, 1, 1, 0, 0)`); err != nil {
 		t.Fatal(err)
 	}
@@ -380,8 +372,7 @@ func TestDashboardCostDefinedPartialFreeRowIsUnderdefined(t *testing.T) {
 			return *m.Cost
 		}(), m.CostKnown, m.CostDefined, wantModel)
 	}
-	digest := sha256.Sum256([]byte("acct-partial"))
-	d := &dashboardData{Accounts: []dashboardAccount{{Provider: "openai-compatible-x", Account: fmt.Sprintf("%x", digest[:4])}}}
+	d := &dashboardData{Accounts: []dashboardAccount{{Provider: "openai-compatible-x", Account: dashboardAccountLabel("acct-partial")}}}
 	if err := dashboardReadAccountCosts(context.Background(), db, now-60_000, now, d); err != nil {
 		t.Fatal(err)
 	}

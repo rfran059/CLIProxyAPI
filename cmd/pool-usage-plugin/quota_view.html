@@ -6,7 +6,7 @@
 <title>Pooled Usage</title>
 <style>
   /* EasyCLIProxyAPI v0.3.140 · src/styles/tokens/semantic.css */
-  :root { --bg:#0b0d11;--panel:#141720;--panel-2:#1c212c;--hover:#252b38;--border:#222836;--text:#f8fafc;--muted:#9aa9bf;--accent:#f5f5f5;--on-accent:#0b0d11;--success:#6ee7b7;--danger:#f87171;--warn:#fcd34d;--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%);color-scheme:dark; }
+  :root { --tile:72px;--bg:#0b0d11;--panel:#141720;--panel-2:#1c212c;--hover:#252b38;--border:#222836;--text:#f8fafc;--muted:#9aa9bf;--accent:#f5f5f5;--on-accent:#0b0d11;--success:#6ee7b7;--danger:#f87171;--warn:#fcd34d;--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%);color-scheme:dark; }
   :root[data-theme="light"] { --bg:#ffffff;--panel:#ffffff;--panel-2:#eff3f0;--hover:#f6f8f6;--border:#e2e8f0;--text:#0f172a;--muted:#475569;--accent:#222222;--on-accent:#ffffff;--success:#2f6b3f;--danger:#9f2d20;--warn:#8b5b21;--fill-gradient:linear-gradient(90deg,var(--success) 0%,var(--warn) 60%,var(--danger) 100%);color-scheme:light; }
   *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
   .wrap{max-width:1180px;margin:0 auto;padding:1rem} header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem}
@@ -33,8 +33,8 @@
   .pill.ok{color:var(--accent);border-color:var(--accent)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--danger);border-color:var(--danger)}
 
   [hidden]{display:none!important} .section{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem;overflow-x:auto}.section th,.section td{border:0;border-bottom:1px solid var(--border);padding:.65rem .5rem;text-align:left}.section .numeric{text-align:right;font-variant-numeric:tabular-nums}.section li+li{margin-top:.45rem}.section .pill{margin-right:.55rem}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .metrics{--tile:72px;display:grid;grid-template-columns:var(--tile) var(--tile) repeat(4,minmax(0,1fr)) var(--tile);align-items:stretch;gap:8px;margin:12px 0 4px}.metrics.sticky{position:sticky;top:0;z-index:20;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile select:disabled{opacity:.5;cursor:not-allowed}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}.tile.refresh .tile-label{font-size:12px;line-height:1.2}
-  @media(max-width:650px){.metrics{--tile:54px}}
+  .metrics{--tile:72px;display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0 4px}.quota-tiles{display:contents}#activityTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;align-items:stretch;align-content:start;min-width:0;max-height:35vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin:12px 0 4px}#activityTiles:empty{display:none}.metrics.sticky{position:sticky;top:0;z-index:20;max-height:none;overflow:visible;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{flex:1 1 0;height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile select:disabled{opacity:.5;cursor:not-allowed}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}.tile.refresh .tile-label{font-size:12px;line-height:1.2}
+  @media(max-width:650px){.metrics{--tile:54px}:root{--tile:54px}}
   /* EasyCLIProxyAPI v0.3.140 · styles.css, tokens/base.css, usage-page.css, ui-refinements.css */
   body{font-family:'Inter','Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Noto Sans','Noto Sans SC',sans-serif;font-size:14px;line-height:1.6}
   h1{font-size:24px;font-weight:600;line-height:1.35}.section h2{font-size:16px;font-weight:600;line-height:1.35}
@@ -42,9 +42,9 @@
   .stat .label{font-size:12px;font-weight:590;letter-spacing:-.01em;line-height:1.25;text-transform:none}.metrics .stat{container-type:inline-size}.stat .value{font-size:clamp(16px,18cqi,28px);font-weight:650;letter-spacing:-.045em;line-height:1.02}
   .period-control{position:relative}.period-control select{appearance:none;padding-inline:7px 24px}.period-control svg{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);pointer-events:none}
   @media(max-width:650px){.period-control select{padding-inline:3px 19px;font-size:12px}.period-control svg{inset-inline-end:7px;width:9px}.metrics .stat{height:var(--tile)}.metrics .stat .value{font-size:16px}.section th,.section td{padding:.35rem .4rem}}
-  @media(max-width:900px){.metrics{display:flex;flex-wrap:wrap}#refresh{order:1;flex:0 0 var(--tile);width:var(--tile)}.period-control{order:2;flex:0 0 var(--tile);width:var(--tile)}.metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2);height:var(--tile)}.metrics .logout{order:4;flex:0 0 var(--tile);width:var(--tile)}.metrics .weekly{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}}
-  @media(max-width:380px){.metrics .logout{order:3;margin-left:auto}.metrics .stat:not(.weekly){order:4;flex:1 1 calc(50% - 4px)}.metrics .weekly .label{font-size:11px}}
-  .metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0;padding:6px 8px;overflow:hidden}.weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.weekly .value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:0}.weekly .value-row .value{font-size:clamp(13px,10cqi,22px);line-height:1;margin-bottom:0}.weekly .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:nowrap;text-align:right;flex:0 0 auto}
+  @media(max-width:900px){.metrics{display:flex;flex-wrap:wrap}#refresh{order:1;flex:0 0 var(--tile);width:var(--tile)}.period-control{order:2;flex:0 0 var(--tile);width:var(--tile)}.metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2)}.metrics .stat:not(.weekly):not(.activity){height:var(--tile)}.metrics .stat.activity{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}.metrics .logout{order:4;flex:0 0 var(--tile);width:var(--tile)}.metrics .weekly{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}}
+  @media(max-width:380px){.metrics .logout{order:3;margin-left:auto}.metrics .stat:not(.weekly):not(.activity){order:4;flex:1 1 calc(50% - 4px)}.metrics .weekly .label{font-size:11px}#activityTiles .activity .label{font-size:11px}}
+  .metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0;padding:6px 8px;overflow:hidden}#activityTiles .activity{display:flex;flex-direction:column;min-height:var(--tile);height:auto;padding:6px 8px;overflow:visible;flex:1 1 0;min-width:0;background:var(--panel);container-type:inline-size}.weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#activityTiles .activity .label{line-height:1.15;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}.weekly .value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:0}#activityTiles .activity .value-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:0}.weekly .value-row .value,#activityTiles .activity .value-row .value{font-size:clamp(13px,10cqi,22px);line-height:1;margin-bottom:0}.weekly .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:nowrap;text-align:right;flex:0 0 auto}#activityTiles .activity .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:normal;overflow-wrap:anywhere;text-align:right;flex:0 1 auto;min-width:0}#activityTiles .activity .activity-line{margin-top:auto;font-size:clamp(9px,5.5cqi,11px);line-height:1.15;color:var(--muted);min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}
   .weekly meter{display:block;width:100%;height:5px;margin-top:6px;flex-shrink:0;appearance:none;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-optimum-value{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}
@@ -53,6 +53,19 @@
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
   .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
   .view-toggle:hover{color:var(--text)}.view-toggle[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
+  .activity-truncation-note,.activity-scope-note,.activity-unavailable-note{grid-column:1/-1;flex:1 1 100%;font-size:11px;line-height:1.35;color:var(--muted);padding:2px 4px}
+  #activityTiles .activity.usage-only-scope{min-height:var(--tile);height:auto}
+  #activityTiles .activity.usage-only-scope .activity-line{font-size:clamp(8px,5cqi,10px);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;overflow-wrap:anywhere}
+  #activityTiles .activity.pricing-warning{min-height:var(--tile);height:auto;overflow:visible}
+  #activityTiles .activity.pricing-warning .activity-line{font-size:clamp(8px,5cqi,10px);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;overflow-wrap:anywhere}
+  .endpoint-truncation-note{color:var(--muted)}
+  /* The final backend label (including its keyed opaque discriminator) must
+     remain visible at narrow/touch widths: let activity labels wrap instead
+     of ellipsizing the distinguishing suffix, and let the card grow to fit.
+     Active-endpoint table cells likewise wrap the complete label. */
+  #activityTiles .stat.activity.has-discriminator{min-height:var(--tile);height:auto;overflow:visible}
+  #activityTiles .stat.activity.has-discriminator .label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .endpoint-activity-table td:first-child{white-space:normal;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -71,15 +84,15 @@
     <label class="tile period-control"><select id="period" aria-label="Usage period"><option value="5h">5 hr</option><option value="1d">24 hr</option><option value="1w">7 d</option><option value="1mo">1 mo</option><option value="all">All</option></select><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></label>
     <div class="stat"><div class="label">Requests</div><div id="requests" class="value">—</div></div>
     <div class="stat"><div class="label">Tokens</div><div id="tokens" class="value">—</div></div>
-    <div class="stat weekly" id="codex-weekly"><div class="label">Codex Usage</div><div class="value-row"><div class="value">—</div><span class="window-suffix">(Weekly)</span></div><meter min="0" max="100" aria-label="Codex weekly quota used" hidden></meter></div>
-    <div class="stat weekly" id="commandcode-monthly"><div class="label">Command Code Usage</div><div class="value-row"><div class="value">—</div><span class="window-suffix">(Monthly)</span></div><meter min="0" max="100" aria-label="Command Code monthly quota used" hidden></meter></div>
+    <div id="quotaTiles" class="quota-tiles" role="group" aria-label="Quota usage"></div>
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
+  <div id="activityTiles" class="quota-tiles" role="group" aria-label="Endpoint activity"></div>
   <div class="section"><h2>Quota windows</h2><p class="sub">Combined % left per pool window; cooldown accounts have that window exhausted.</p><div id="quotaWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache. Cost starts at $0.00 and adds configured model prices where available. A * means pricing is underdefined (missing/incomplete price row) and unpriced usage counted as $0.</p><div id="accountsWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Model usage</h2><button id="modelsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">One row per model for the selected period, busiest first. A * on Cost means pricing is underdefined and unpriced usage counted as $0.</p><div id="modelsWrap"></div></div>
   <div class="section"><h2>Issues</h2><div id="issuesWrap"></div></div>
-  <div class="section"><h2>Endpoints and routes</h2><div id="endpointWrap"></div></div>
+  <div class="section"><h2>Endpoints and routes</h2><p class="sub">Static routes plus active endpoints from the current config and observed usage. Usage-only rows have no remaining-quota API, so they show activity (requests/tokens/success/cost) and never invent used/capacity/remaining; quota rows show the broadest known window per pool.</p><div id="endpointWrap"></div></div>
 </div>
 <script>
 (function () {
@@ -103,6 +116,8 @@
   var statusEl = document.getElementById('status');
   var summaryEl = document.getElementById('summary');
   var quotaWrap = document.getElementById('quotaWrap');
+  var quotaTiles = document.getElementById('quotaTiles');
+  var activityTiles = document.getElementById('activityTiles');
   var accountsWrap = document.getElementById('accountsWrap');
   var modelsWrap = document.getElementById('modelsWrap');
   var issuesWrap = document.getElementById('issuesWrap');
@@ -151,7 +166,24 @@
   function rate(v) { if (v === null || v === undefined) return '—'; var n = Number(v); return isFinite(n) ? n.toFixed(1) : '—'; }
   function ms(v) { if (v === null || v === undefined) return '—'; var n = Number(v); if (!isFinite(n)) return '—'; return n >= 1000 ? (n / 1000).toFixed(2) + ' s' : Math.round(n) + ' ms'; }
   function money(v) { if (v === null || v === undefined) return '—'; var n = Number(v); if (!isFinite(n)) return '—'; if (n === 0) return '$0.00'; if (n < 0.01) return '$' + n.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); return '$' + n.toFixed(2); }
-  function costCell(known, defined, value) { return known ? (money(value) + (defined === false ? '*' : '')) : '—'; }
+  function costCell(known, defined, value) { return activityCostInfo(known, defined, value).text; }
+  // One pricing-completeness formatter for activity tiles, scope notes and
+  // the Active endpoints table. Known+defined renders $x.xx; known but
+  // underdefined renders $x.xx* with an explanation (unpriced usage counted
+  // as $0); unavailable cost renders — / "cost unknown".
+  function activityCostInfo(known, defined, value) {
+    var isKnown = known === true && typeof value === 'number' && isFinite(value);
+    if (!isKnown) {
+      return { known: false, underdefined: false, text: '—', prose: 'cost unknown', title: 'cost unknown (pricing unavailable)' };
+    }
+    var isDefined = defined !== false;
+    var formatted = money(value) + (isDefined ? '' : '*');
+    if (isDefined) {
+      return { known: true, underdefined: false, text: formatted, prose: formatted, title: formatted };
+    }
+    var explanation = ' (pricing underdefined; unpriced usage counted as $0)';
+    return { known: true, underdefined: true, text: formatted, prose: formatted + explanation, title: formatted + explanation };
+  }
   function makeTable(headers, rows, numericStart) {
     if (!rows || rows.length === 0) return el('div', { class: 'empty', text: 'No data.' });
     function column(i) { return i >= (numericStart == null ? headers.length : numericStart) ? 'numeric' : ''; }
@@ -179,27 +211,303 @@
     if (used > 999.9) return '999.9%+';
     return used.toFixed(1).replace(/\.0$/, '') + '%';
   }
-  function usageTileState(windows, vendor, windowKey, windowLabel, id) {
-    var w = (Array.isArray(windows) ? windows : []).find(function (row) { return row && row.vendor === vendor && row.window === windowKey; });
-    var used = w && w.reported > 0 && w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
+  var WINDOW_LABELS = new Map([['5h', '5h'], ['weekly', 'Weekly'], ['monthly', 'Monthly']]);
+  // Release A quota boundary: only the built-in Codex and CommandCode pools
+  // own quota tiles/windows. Generic OpenAI-compatible endpoints are
+  // usage-only and never render quota meters or quota tiles.
+  var BUILTIN_QUOTA_VENDORS = ['Codex', 'CommandCode'];
+  function humanizeName(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return 'Unknown';
+    s = s.replace(/[_-]+/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+    return s.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  }
+  function windowLabel(key) {
+    key = String(key || '').trim();
+    if (WINDOW_LABELS.has(key)) return WINDOW_LABELS.get(key);
+    return humanizeName(key);
+  }
+  function quotaWindowLabel(key) {
+    var label = windowLabel(key);
+    if (!label || !label.trim()) label = String(key || '').trim() || 'unknown';
+    return label;
+  }
+  function windowDurationHours(key) {
+    key = String(key || '').trim().toLowerCase();
+    var m;
+    if ((m = /^(\d+(?:\.\d+)?)\s*h(?:ours?)?$/.exec(key))) return parseFloat(m[1]);
+    if ((m = /^(\d+(?:\.\d+)?)\s*d(?:ays?)?$/.exec(key))) return parseFloat(m[1]) * 24;
+    if ((m = /^(\d+(?:\.\d+)?)\s*w(?:eeks?)?$/.exec(key))) return parseFloat(m[1]) * 168;
+    if ((m = /^(\d+(?:\.\d+)?)\s*(?:mo|month|months)$/.exec(key))) return parseFloat(m[1]) * 720;
+    if (/(^|[-_\s])hourly([-_\s]|$)/.test(key)) return 1;
+    if (/(^|[-_\s])daily([-_\s]|$)/.test(key)) return 24;
+    if (/(^|[-_\s])weekly([-_\s]|$)/.test(key)) return 168;
+    if (/(^|[-_\s])monthly([-_\s]|$)/.test(key)) return 720;
+    return 0;
+  }
+  // A quota window is renderable only when it has a usable reported value.
+  // Used by both summary-tile selection and matrix cells so an unreported
+  // window is never ranked as the broadest summary or shown as real quota.
+  function quotaWindowRenderable(w) {
+    return !!w && Number.isFinite(w.reported) && w.reported > 0 && Number.isFinite(w.capacity) && w.capacity > 0 && Number.isFinite(w.used) && w.used >= 0;
+  }
+  function selectSummaryWindows(windows) {
+    var byVendor = new Map(), order = [];
+    (Array.isArray(windows) ? windows : []).forEach(function (w) {
+      if (!w) return;
+      var vendor = String(w.vendor || '').trim();
+      var win = String(w.window || '').trim();
+      if (!vendor || !win || BUILTIN_QUOTA_VENDORS.indexOf(vendor) < 0) return;
+      if (!byVendor.has(vendor)) { byVendor.set(vendor, new Map()); order.push(vendor); }
+      var byWin = byVendor.get(vendor);
+      if (!byWin.has(win)) byWin.set(win, w);
+    });
+    var selected = [];
+    order.forEach(function (vendor) {
+      var entries = Array.from(byVendor.get(vendor).entries()).map(function (entry, index) {
+        return { win: entry[0], row: entry[1], index: index, duration: windowDurationHours(entry[0]) };
+      }).filter(function (entry) { return quotaWindowRenderable(entry.row); });
+      entries.sort(function (a, b) {
+        if (b.duration !== a.duration) return b.duration - a.duration;
+        return a.index - b.index;
+      });
+      if (entries.length) selected.push(entries[0].row);
+    });
+    return selected;
+  }
+  function vendorLabel(vendor) {
+      var s = String(vendor == null ? '' : vendor).trim();
+      if (!s) return 'Unknown';
+      // Provider/vendor keys are data. Snake/kebab keys get readable words;
+      // already-display names (Codex, CommandCode, Pool A) keep their casing.
+      if (/[_-]/.test(s)) return humanizeName(s);
+      return s;
+    }
+    function usageTileState(w, id) {
+      w = w || {};
+      var vendor = vendorLabel(w.vendor), label = quotaWindowLabel(w.window);
+      var used = quotaWindowRenderable(w) ? (w.used / w.capacity) * 100 : NaN;
     if (!Number.isFinite(used)) {
-      return { id: id, text: '—', title: windowLabel + ' quota not reported', hidden: true, value: 0, fill: null, aria: null };
+      return { id: id, vendorLabel: vendor + ' Usage', suffix: '(' + label + ')', text: '—', title: label + ' quota not reported', hidden: true, value: 0, fill: null, aria: null };
     }
     var partial = w.reported < w.accounts;
     var displayed = quotaTilePercent(used);
-    var title = displayed + ' of ' + windowLabel.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
-    return { id: id, text: displayed + (partial ? '*' : ''), title: title, hidden: false, value: Math.min(100, used), fill: meterFillPercent(used), aria: title };
+    var title = displayed + ' of ' + label.toLowerCase() + ' quota used' + (partial ? ' · ' + w.reported + ' of ' + w.accounts + ' accounts reporting' : '');
+    return { id: id, vendorLabel: vendor + ' Usage', suffix: '(' + label + ')', text: displayed + (partial ? '*' : ''), title: title, hidden: false, value: Math.min(100, used), fill: meterFillPercent(used), aria: title };
   }
-  function applyUsageTile(state) {
-    var card = document.getElementById(state.id);
-    card.querySelector('.value').textContent = state.text;
+  function createUsageTile(state) {
+    var card = el('div', { class: 'stat weekly', id: state.id });
     card.title = state.title;
-    var meter = card.querySelector('meter');
-    meter.hidden = state.hidden;
-    meter.value = state.value;
+    card.appendChild(el('div', { class: 'label', text: state.vendorLabel }));
+    card.appendChild(el('div', { class: 'value-row' }, [
+      el('div', { class: 'value', text: state.text }),
+      el('span', { class: 'window-suffix', text: state.suffix })
+    ]));
+    var meter = document.createElement('meter');
+    meter.min = '0'; meter.max = '100'; meter.value = state.value; meter.hidden = state.hidden;
+    meter.setAttribute('aria-label', state.vendorLabel + ' quota used');
     if (state.fill !== null) meter.style.setProperty('--fill-size', state.fill);
     if (state.aria !== null) meter.setAttribute('aria-valuetext', state.aria);
+    card.appendChild(meter);
+    return card;
   }
+  function renderUsageTiles(data, wrap) {
+      clear(wrap);
+      selectSummaryWindows(data && data.windows).forEach(function (w, i) {
+        wrap.appendChild(createUsageTile(usageTileState(w, 'quota-tile-' + i)));
+      });
+    }
+    function activityTruncatedCount(data) {
+      var n = data && data.endpoint_activity_truncated;
+      return (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) ? n : 0;
+    }
+    function activityTileState(group, id, partial, truncated) {
+      var eligible = group.requests - group.canceled;
+      var success = eligible > 0 ? 100 * (eligible - group.failed) / eligible : NaN;
+      var costInfo = activityCostInfo(group.costKnown, group.costDefined, group.cost);
+      var includeCostVisible = costInfo.text + (costInfo.underdefined ? ' (pricing underdefined)' : '');
+      var cost = includeCostVisible;
+      var scope = group.excludedAccounts > 0;
+      var label = group.label || group.name || humanizeName(group.provider);
+      // Every activity tile is usage-only credential activity. Mixed-auth
+      // endpoints also exclude quota-backed sibling rows (their per-credential
+      // activity is in the Active endpoints table; the quota matrix pools
+      // quota only), so their visible line/title/aria must disclose that
+      // scope rather than presenting the usage-only subset as the total.
+      var activity = scope
+        ? tok(group.tokens) + ' tok · ' + cost + ' · usage-only creds · Active endpoints table'
+        : tok(group.tokens) + ' tok · ' + (Number.isFinite(success) ? success.toFixed(1) + '%' : '—') + ' · ' + cost;
+      if (group.accounts > 1) activity += ' · ' + group.accounts + ' accts';
+      if (partial) activity += ' · partial';
+      var accountsText = group.accounts + ' usage-only credential' + (group.accounts === 1 ? '' : 's');
+      var title = 'Usage-only credential activity for ' + label + ': ' + num(group.requests) + ' requests, ' + tok(group.tokens) +
+        ' tokens, ' + (Number.isFinite(success) ? success.toFixed(1) + '% success' : 'success n/a') +
+        ', ' + costInfo.title +
+        ' across ' + accountsText +
+        (partial ? ' — partial totals: ' + num(truncated) + ' endpoint rows omitted (truncated)' : '');
+      if (scope) {
+        var excludedCostInfo = activityCostInfo(group.excludedCostKnown, group.excludedCostDefined, group.excludedCost);
+        title += '; excludes ' + num(group.excludedRequests) + ' requests, ' + tok(group.excludedTokens) + ' tokens, ' + excludedCostInfo.title +
+          ' from ' + group.excludedAccounts + ' quota-backed sibling auth' + (group.excludedAccounts === 1 ? '' : 's') +
+          ' — see per-credential activity/request/token/cost in the Active endpoints table' +
+          ' (the quota matrix shows pooled quota only)';
+      }
+      return {
+        id: id,
+        label: label,
+        suffix: scope ? 'usage-only req' : 'req',
+        text: num(group.requests) + (partial ? '*' : ''),
+        activity: activity,
+        title: title,
+        scope: scope,
+        pricingWarning: costInfo.underdefined,
+        discriminator: group.discriminator || '',
+        excludedAccounts: scope ? group.excludedAccounts : 0,
+        excludedRequests: scope ? group.excludedRequests : 0,
+        hidden: false,
+        value: 0,
+        fill: null,
+        aria: title
+      };
+    }
+    function createActivityTile(state) {
+      var card = el('div', { class: 'stat activity' + (state.discriminator ? ' has-discriminator' : '') + (state.scope ? ' usage-only-scope' : '') + (state.pricingWarning ? ' pricing-warning' : ''), id: state.id, role: 'group', 'data-usage-scope': 'usage-only-credentials', 'aria-label': state.aria });
+      card.setAttribute('data-endpoint-discriminator', state.discriminator || '');
+      if (state.scope) {
+        card.setAttribute('data-excluded-quota-auths', String(state.excludedAccounts));
+        card.setAttribute('data-excluded-quota-requests', String(state.excludedRequests));
+      }
+      card.title = state.title;
+      card.appendChild(el('div', { class: 'label', text: state.label }));
+      card.appendChild(el('div', { class: 'value-row' }, [
+        el('div', { class: 'value', text: state.text }),
+        el('span', { class: 'window-suffix', text: state.suffix })
+      ]));
+      card.appendChild(el('div', { class: 'activity-line', text: state.activity }));
+      return card;
+    }
+    function renderActivityTiles(data, wrap) {
+      clear(wrap);
+      if (data && data.endpoint_activity_unavailable === true) {
+        wrap.appendChild(el('div', {
+          class: 'activity-unavailable-note', role: 'status',
+          text: 'Endpoint activity is unavailable for this range; endpoint request, token, success and cost figures are unknown, not zero.'
+        }));
+        return;
+      }
+      var truncated = activityTruncatedCount(data);
+      var partial = truncated > 0;
+      if (partial) {
+        wrap.appendChild(el('div', {
+          class: 'activity-truncation-note', role: 'status',
+          text: 'Activity totals are partial: ' + num(truncated) + ' endpoint rows omitted (truncated). Request, token, cost and account totals exclude them.'
+        }));
+      }
+      var byEndpoint = new Map(), excludedByEndpoint = new Map(), order = [];
+      var rows = Array.isArray(data && data.endpoint_activity) ? data.endpoint_activity : [];
+      function activityKey(e) {
+        var provider = String(e.provider || '');
+        var endpointId = typeof e.endpoint_id === 'string' ? e.endpoint_id.trim() : '';
+        var host = String(e.host || '');
+        if (!provider && !endpointId) return '';
+        // Stable opaque endpoint identity + provider composite, not display
+        // label/vendor/host: same-name/same-host groups differing by port or
+        // base path keep separate activity tiles and unmerged totals.
+        return endpointId ? 'id:' + endpointId + '\u0000provider:' + provider : JSON.stringify([provider, host]);
+      }
+      function addUsage(target, e) {
+        var requests = Number(e.requests) || 0;
+        var failed = Number(e.failed) || 0;
+        var canceled = Number(e.canceled) || 0;
+        var tokens = Number(e.total_tokens) || 0;
+        target.requests += requests;
+        target.failed += failed;
+        target.canceled += canceled;
+        target.tokens += tokens;
+        if (e.cost_known === true && typeof e.cost === 'number') {
+          target.cost += e.cost;
+          if (e.cost_defined === false) target.costDefined = false;
+        } else if (requests > 0 || tokens > 0 || failed > 0 || canceled > 0) {
+          // A verified zero-usage idle quota sibling is cost-neutral: it
+          // still counts for excluded scope/accounts, but its unknown/empty
+          // cost must not erase known or underdefined pricing from active
+          // siblings. Active rows without a known cost still propagate unknown.
+          target.costKnown = false;
+        }
+      }
+      rows.forEach(function (e) {
+        if (!e) return;
+        var endpointKey = activityKey(e);
+        if (!endpointKey) return;
+        if (e.has_quota) {
+          var excluded = excludedByEndpoint.get(endpointKey);
+          if (!excluded) {
+            excluded = { accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, cost: 0, costKnown: true, costDefined: true };
+            excludedByEndpoint.set(endpointKey, excluded);
+          }
+          excluded.accounts++;
+          addUsage(excluded, e);
+          return;
+        }
+        if (!(e.requests > 0) && !(e.total_tokens > 0) && !(e.failed > 0 || e.canceled > 0)) return;
+        var provider = String(e.provider || '');
+        var endpointId = typeof e.endpoint_id === 'string' ? e.endpoint_id.trim() : '';
+        var host = String(e.host || '');
+        var discriminator = typeof e.endpoint_discriminator === 'string' ? e.endpoint_discriminator.trim() : '';
+        if (!byEndpoint.has(endpointKey)) {
+          byEndpoint.set(endpointKey, {
+            provider: provider, name: e.name || e.endpoint || provider, host: host, endpointId: endpointId, discriminator: discriminator,
+            endpoint: String(e.endpoint || ''),
+            requests: 0, failed: 0, canceled: 0, tokens: 0, cost: 0,
+            costKnown: true, costDefined: true, accounts: 0,
+            excludedAccounts: 0, excludedRequests: 0, excludedTokens: 0, excludedCost: 0, excludedCostKnown: true, excludedCostDefined: true
+          });
+          order.push(endpointKey);
+        }
+        var group = byEndpoint.get(endpointKey);
+        group.accounts++;
+        addUsage(group, e);
+      });
+      byEndpoint.forEach(function (group, key) {
+        var excluded = excludedByEndpoint.get(key);
+        if (!excluded) return;
+        group.excludedAccounts = excluded.accounts;
+        group.excludedRequests = excluded.requests;
+        group.excludedTokens = excluded.tokens;
+        group.excludedCost = excluded.cost;
+        group.excludedCostKnown = excluded.costKnown;
+        group.excludedCostDefined = excluded.costDefined;
+      });
+      var mixed = [];
+      order.forEach(function (key) { var group = byEndpoint.get(key); if (group.excludedAccounts > 0) mixed.push(group); });
+      if (mixed.length > 0) {
+        var excludedAuths = 0, excludedRequests = 0, excludedTokens = 0, excludedCost = 0, excludedCostKnown = true, excludedCostDefined = true;
+        mixed.forEach(function (g) {
+          excludedAuths += g.excludedAccounts; excludedRequests += g.excludedRequests; excludedTokens += g.excludedTokens;
+          if (g.excludedCostKnown) excludedCost += g.excludedCost; else excludedCostKnown = false;
+          if (!g.excludedCostDefined) excludedCostDefined = false;
+        });
+        var excludedCostInfo = activityCostInfo(excludedCostKnown, excludedCostDefined, excludedCost);
+        wrap.appendChild(el('div', {
+          class: 'activity-scope-note', role: 'status',
+          text: 'Mixed-auth usage-only scope: ' + mixed.length + ' activity tile' + (mixed.length === 1 ? ' shows' : 's show') +
+            ' usage-only credential activity only; ' + excludedAuths + ' quota-backed sibling auth' + (excludedAuths === 1 ? ' is' : 's are') +
+            ' excluded (' + num(excludedRequests) + ' requests, ' + tok(excludedTokens) + ' tokens, ' +
+            excludedCostInfo.prose + ') — see per-credential activity/request/token/cost in the Active endpoints table; ' +
+            'the quota matrix shows pooled quota only.'
+        }));
+      }
+      order.forEach(function (key) {
+        var group = byEndpoint.get(key);
+        // The backend emits the final disambiguated label; never invent a
+        // frontend suffix that could diverge from the Active endpoints table.
+        group.label = group.endpoint || group.name || humanizeName(group.provider);
+      });
+      order.forEach(function (key, i) {
+        var group = byEndpoint.get(key);
+        wrap.appendChild(createActivityTile(activityTileState(group, 'activity-tile-' + i, partial, truncated)));
+      });
+    }
   function findArray(data, names) {
     if (!data || typeof data !== 'object') return null;
     for (var i = 0; i < names.length; i++) { var k = names[i]; if (Array.isArray(data[k])) return { key: k, arr: data[k] }; }
@@ -211,27 +519,44 @@
     clear(wrap);
     var r = findArray(data, ['windows', 'quota', 'quotas', 'limits']);
     if (!r) { wrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
-    var vendors = ['Codex', 'CommandCode'];
-    var columns = [['5h', '5h'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
-    var byKey = {};
+    var KNOWN_WINDOWS = [['5h', '5h'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
+    var byVendor = new Map(), vendorOrder = [], windowOrder = [];
     r.arr.forEach(function (w) {
       w = w || {};
-      if (vendors.indexOf(w.vendor) < 0) return;
-      var key = String(w.vendor) + '|' + String(w.window);
-      if (!byKey[key]) byKey[key] = w;
+      var vendor = String(w.vendor || '').trim();
+      var win = String(w.window || '').trim();
+      if (!vendor || !win || BUILTIN_QUOTA_VENDORS.indexOf(vendor) < 0) return;
+      var winMap = byVendor.get(vendor);
+      if (!winMap) { winMap = new Map(); byVendor.set(vendor, winMap); vendorOrder.push(vendor); }
+      if (winMap.has(win)) return;
+      winMap.set(win, w);
+      if (windowOrder.indexOf(win) < 0) windowOrder.push(win);
     });
-    var presentVendors = vendors.filter(function (v) {
-      return columns.some(function (c) { return byKey[v + '|' + c[0]]; });
+    if (vendorOrder.length === 0 || windowOrder.length === 0) { wrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
+    var knownKeys = KNOWN_WINDOWS.map(function (c) { return c[0]; });
+    // Built-in Codex/CommandCode matrices keep every expected window column,
+    // including a globally absent one, so a missing window renders Not reported
+    // instead of disappearing; nonstandard reported windows append after them.
+    var rawColumns = KNOWN_WINDOWS.map(function (c) { return [c[0], c[1]]; });
+    windowOrder.forEach(function (win) {
+      if (knownKeys.indexOf(win) < 0) rawColumns.push([win, quotaWindowLabel(win) + ' (' + win + ')']);
     });
-    if (presentVendors.length === 0) { wrap.appendChild(el('div', { class: 'empty', text: 'No quota windows available.' })); return; }
+    var usedColumnLabels = new Set(['Pool']);
+    var columns = rawColumns.map(function (col) {
+      var win = col[0], label = (col[1] && col[1].trim()) ? col[1] : win;
+      var unique = label, suffix = 2;
+      while (usedColumnLabels.has(unique)) { unique = label + ' (' + win + '-' + suffix + ')'; suffix++; }
+      usedColumnLabels.add(unique);
+      return [win, unique];
+    });
     var thead = el('thead', null, [el('tr', null, [el('th', { scope: 'col', text: 'Pool' })].concat(columns.map(function (c) { return el('th', { scope: 'col', text: c[1] }); })))]);
     var tbody = el('tbody');
-    presentVendors.forEach(function (vendor) {
+    vendorOrder.forEach(function (vendor) {
       var tr = el('tr');
       var poolHeader = el('th', { scope: 'row', text: vendor });
       var totalAccounts = NaN;
       columns.forEach(function (c) {
-        var w = byKey[vendor + '|' + c[0]];
+        var w = byVendor.has(vendor) ? byVendor.get(vendor).get(c[0]) : null;
         if (!w) return;
         if (Number.isFinite(w.accounts)) totalAccounts = Number.isFinite(totalAccounts) ? Math.max(totalAccounts, w.accounts) : w.accounts;
       });
@@ -240,9 +565,9 @@
       }
       tr.appendChild(poolHeader);
       columns.forEach(function (c) {
-        var w = byKey[vendor + '|' + c[0]];
+        var w = byVendor.has(vendor) ? byVendor.get(vendor).get(c[0]) : null;
         var td = el('td', { class: 'quota-cell' });
-        if (!w) {
+        if (!quotaWindowRenderable(w)) {
           td.appendChild(el('span', { class: 'q-missing', text: 'Not reported' }));
         } else {
           var pooledUsed = w.capacity > 0 && Number.isFinite(w.capacity) && Number.isFinite(w.used) && w.used >= 0 ? (w.used / w.capacity) * 100 : NaN;
@@ -285,11 +610,11 @@
     if (!r) { wrap.appendChild(el('div', { class: 'empty', text: 'No account breakdown in response.' })); return; }
     var rows;
     if (grouping === 'combined') {
-      var groups = {}, order = [];
+      var groups = new Map(), order = [];
       r.arr.forEach(function (a) {
         a = a || {}; var raw = a.provider || 'Unknown'; var p = /^openai/i.test(raw) ? 'openai-compatible' : raw;
-        if (!groups[p]) { groups[p] = { provider: p, accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, cost: 0, costKnown: true, costDefined: true }; order.push(p); }
-        var g = groups[p]; g.accounts++;
+        if (!groups.has(p)) { groups.set(p, { provider: p, accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, cost: 0, costKnown: true, costDefined: true }); order.push(p); }
+        var g = groups.get(p); g.accounts++;
         if (typeof a.requests === 'number') g.requests += a.requests;
         if (typeof a.failed === 'number') g.failed += a.failed;
         if (typeof a.canceled === 'number') g.canceled += a.canceled;
@@ -300,7 +625,7 @@
         if (a.cost_known && typeof a.cost === 'number') { g.cost += a.cost; if (a.cost_defined === false) g.costDefined = false; } else g.costKnown = false;
       });
       rows = order.map(function (p) {
-        var g = groups[p], eligible = g.requests - g.canceled;
+        var g = groups.get(p), eligible = g.requests - g.canceled;
         return [g.provider, g.accounts + (g.accounts === 1 ? ' account' : ' accounts'), num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), tok(g.tokens), tok(g.input - g.cache), tok(g.output), tok(g.cache), costCell(g.costKnown, g.costDefined, g.cost)];
       });
     } else {
@@ -323,12 +648,12 @@
       // openai-compatible-* merge into openai-compatible, everything
       // else keeps its own provider. Aggregates are recomputed from
       // the exposed sums so tok/s and averages stay exact.
-      var groups = {}, order = [];
+      var groups = new Map(), order = [];
       r.arr.forEach(function (m) {
         m = m || {}; var raw = m.provider || 'Unknown'; var p = /^openai-compat/i.test(raw) ? 'openai-compatible' : raw;
-        var k = (m.model || 'Unknown') + '|' + p;
-        if (!groups[k]) { groups[k] = { model: m.model || 'Unknown', provider: p, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, reasoning: 0, genLatency: 0, genOutput: 0, ttftSum: 0, ttftRows: 0, cost: 0, costKnown: true, costDefined: true }; order.push(k); }
-        var g = groups[k];
+        var k = JSON.stringify([m.model || 'Unknown', p]);
+        if (!groups.has(k)) { groups.set(k, { model: m.model || 'Unknown', provider: p, requests: 0, failed: 0, canceled: 0, tokens: 0, input: 0, output: 0, cache: 0, reasoning: 0, genLatency: 0, genOutput: 0, ttftSum: 0, ttftRows: 0, cost: 0, costKnown: true, costDefined: true }); order.push(k); }
+        var g = groups.get(k);
         ['requests', 'failed', 'canceled'].forEach(function (f) { if (typeof m[f] === 'number') g[f] += m[f]; });
         if (typeof m.total_tokens === 'number') g.tokens += m.total_tokens;
         if (typeof m.input_tokens === 'number') g.input += m.input_tokens;
@@ -342,7 +667,7 @@
         if (m.cost_known && typeof m.cost === 'number') { g.cost += m.cost; if (m.cost_defined === false) g.costDefined = false; } else g.costKnown = false;
       });
       rows = order.map(function (k) {
-        var g = groups[k], eligible = g.requests - g.canceled;
+        var g = groups.get(k), eligible = g.requests - g.canceled;
         return [g.model, g.provider, num(g.requests), pct(eligible > 0 ? 100 * (eligible - g.failed) / eligible : null), tok(g.tokens), tok(Math.max(0, g.input - g.cache)), tok(g.output), tok(g.cache), g.genLatency > 0 ? rate(1000 * g.genOutput / g.genLatency) : '—', g.ttftRows > 0 ? ms(g.ttftSum / g.ttftRows) : '—', tok(g.reasoning), costCell(g.costKnown, g.costDefined, g.cost)];
       });
     } else {
@@ -367,71 +692,131 @@
     });
     wrap.appendChild(list);
   }
+  function endpointSuccessRate(e) {
+    var eligible = (e.requests || 0) - (e.canceled || 0);
+    return eligible > 0 ? pct(100 * (eligible - (e.failed || 0)) / eligible) : '—';
+  }
+  function endpointCostText(e) {
+    return activityCostInfo(e.cost_known, e.cost_defined, e.cost).text;
+  }
+  // Routes are static core/management paths; endpoint_activity is the
+  // dynamic set built from the current config plus observed usage. Both
+  // render through textContent only; provider/window/name strings are data.
+  function endpointRowLabel(e) {
+    // Backend endpoint is already the final, collision-disambiguated label;
+    // tiles consume the same field. Do not append a frontend-only suffix.
+    return String(e.endpoint || e.name || 'Unknown');
+  }
+  function renderEndpointSections(data, wrap) {
+    clear(wrap);
+    var routes = Array.isArray(data.routes) ? data.routes : [];
+    if (routes.length) {
+      wrap.appendChild(el('div', { class: 'sub', text: 'Routes' }));
+      wrap.appendChild(makeTable(['Route','Access'], routes.map(function (r) { return [r.endpoint, r.status]; })));
+    }
+    var activity = Array.isArray(data.endpoint_activity) ? data.endpoint_activity : [];
+    var unavailable = data && data.endpoint_activity_unavailable === true;
+    var truncated = activityTruncatedCount(data);
+    var truncatedNote = function () {
+      return el('div', {
+        class: 'sub endpoint-truncation-note', role: 'status',
+        text: 'Showing ' + num(activity.length) + ' active endpoint rows; ' + num(truncated) + ' rows omitted (truncated).'
+      });
+    };
+    wrap.appendChild(el('div', { class: 'sub', text: 'Active endpoints' }));
+    if (unavailable) {
+      wrap.appendChild(el('div', {
+        class: 'sub endpoint-unavailable-note', role: 'status',
+        text: 'Endpoint activity is unavailable for this range; request, token, success and cost figures below are unknown, not zero.'
+      }));
+    }
+    if (!activity.length) {
+      wrap.appendChild(el('div', { class: 'empty', text: 'No active endpoints.' }));
+      if (truncated > 0) wrap.appendChild(truncatedNote());
+      return;
+    }
+    var rows = activity.map(function (e) {
+      return [
+        endpointRowLabel(e),
+        e.provider || 'Unknown',
+        e.account || 'Unattributed',
+        e.status,
+        e.has_quota ? (e.quota_vendor || 'Quota') : '—',
+        unavailable ? '—' : num(e.requests),
+        unavailable ? '—' : endpointSuccessRate(e),
+        unavailable ? '—' : tok(e.total_tokens),
+        unavailable ? '—' : endpointCostText(e)
+      ];
+    });
+    var endpointTable = makeTable(['Endpoint','Provider','Account','Access','Quota','Requests','Success','Tokens','Cost'], rows, 1);
+    if (endpointTable && endpointTable.tagName === 'TABLE') {
+      endpointTable.classList.add('endpoint-activity-table');
+      var endpointBodyRows = endpointTable.querySelectorAll('tbody tr');
+      for (var rowIndex = 0; rowIndex < endpointBodyRows.length && rowIndex < activity.length; rowIndex++) {
+        var firstCell = endpointBodyRows[rowIndex].querySelector('td');
+        if (firstCell) {
+          firstCell.setAttribute('data-endpoint-discriminator', String(activity[rowIndex].endpoint_discriminator || ''));
+        }
+      }
+    }
+    wrap.appendChild(endpointTable);
+    if (truncated > 0) wrap.appendChild(truncatedNote());
+  }
   var nativeReplaceChildren = Element.prototype.replaceChildren;
   function replaceChildrenWith(node, children) { node.replaceChildren.apply(node, children); }
-  function tileSnapshot(id) {
-    var card = document.getElementById(id), v = card.querySelector('.value'), m = card.querySelector('meter');
-    return { id: id, text: v.textContent, title: card.title, hidden: m.hidden, value: m.value, fill: m.style.getPropertyValue('--fill-size'), aria: m.getAttribute('aria-valuetext') };
-  }
-  function tileRestore(s) {
-    var card = document.getElementById(s.id), m = card.querySelector('meter');
-    card.querySelector('.value').textContent = s.text; card.title = s.title;
-    m.hidden = s.hidden; m.value = s.value;
-    if (s.fill) m.style.setProperty('--fill-size', s.fill); else m.style.removeProperty('--fill-size');
-    if (s.aria === null) m.removeAttribute('aria-valuetext'); else m.setAttribute('aria-valuetext', s.aria);
-  }
   function renderAll(data) {
-    // Build every replacement section off-DOM first. If any builder throws,
-    // the live panels, summary tiles and lastData are still the previous view.
-    var nextQuota = el('div'), nextAccounts = el('div'), nextModels = el('div'), nextIssues = el('div'), nextEndpoints = el('div');
-    renderQuota(data, nextQuota);
-    renderAccounts(data, nextAccounts);
-    renderModels(data, nextModels);
-    renderIssues(data, nextIssues);
-    nextEndpoints.appendChild(makeTable(['Endpoint or route','Access'], (data.endpoints || []).map(function (x) { return [x.endpoint, x.status]; })));
-    var summary = summaryValues(data.summary);
-    var tiles = [
-      usageTileState(data.windows, 'Codex', 'weekly', 'Weekly', 'codex-weekly'),
-      usageTileState(data.windows, 'CommandCode', 'monthly', 'Monthly', 'commandcode-monthly')
-    ];
-    // Snapshot live state, then commit and roll every mutation back if any
-    // step of the commit throws.
-    var snap = {
-      quota: Array.prototype.slice.call(quotaWrap.childNodes),
-      accounts: Array.prototype.slice.call(accountsWrap.childNodes),
-      models: Array.prototype.slice.call(modelsWrap.childNodes),
-      issues: Array.prototype.slice.call(issuesWrap.childNodes),
-      endpoints: Array.prototype.slice.call(endpointWrap.childNodes),
-      requests: document.getElementById('requests').textContent,
-      tokens: document.getElementById('tokens').textContent,
-      tiles: [tileSnapshot('codex-weekly'), tileSnapshot('commandcode-monthly')],
-      lastData: lastData
-    };
-    try {
-      document.getElementById('requests').textContent = summary.requests;
-      document.getElementById('tokens').textContent = summary.tokens;
-      tiles.forEach(applyUsageTile);
-      replaceChildrenWith(quotaWrap, Array.prototype.slice.call(nextQuota.childNodes));
-      replaceChildrenWith(accountsWrap, Array.prototype.slice.call(nextAccounts.childNodes));
-      replaceChildrenWith(modelsWrap, Array.prototype.slice.call(nextModels.childNodes));
-      replaceChildrenWith(issuesWrap, Array.prototype.slice.call(nextIssues.childNodes));
-      replaceChildrenWith(endpointWrap, Array.prototype.slice.call(nextEndpoints.childNodes));
-      lastData = data;
-    } catch (err) {
-      document.getElementById('requests').textContent = snap.requests;
-      document.getElementById('tokens').textContent = snap.tokens;
-      snap.tiles.forEach(tileRestore);
-      nativeReplaceChildren.apply(quotaWrap, snap.quota);
-      nativeReplaceChildren.apply(accountsWrap, snap.accounts);
-      nativeReplaceChildren.apply(modelsWrap, snap.models);
-      nativeReplaceChildren.apply(issuesWrap, snap.issues);
-      nativeReplaceChildren.apply(endpointWrap, snap.endpoints);
-      lastData = snap.lastData;
-      throw err;
-    }
-  }
-  function renderGrouping() {
-    groupButtons.forEach(function (b) {
+      // Build every replacement section off-DOM first. If any builder throws,
+      // the live panels, summary tiles and lastData are still the previous view.
+      var nextTiles = el('div'), nextActivity = el('div'), nextQuota = el('div'), nextAccounts = el('div'), nextModels = el('div'), nextIssues = el('div'), nextEndpoints = el('div');
+      renderUsageTiles(data, nextTiles);
+      renderActivityTiles(data, nextActivity);
+      renderQuota(data, nextQuota);
+      renderAccounts(data, nextAccounts);
+      renderModels(data, nextModels);
+      renderIssues(data, nextIssues);
+      renderEndpointSections(data, nextEndpoints);
+      var summary = summaryValues(data.summary);
+      // Snapshot live state, then commit and roll every mutation back if any
+      // step of the commit throws.
+      var snap = {
+        quotaTiles: Array.prototype.slice.call(quotaTiles.childNodes),
+        activityTiles: Array.prototype.slice.call(activityTiles.childNodes),
+        quota: Array.prototype.slice.call(quotaWrap.childNodes),
+        accounts: Array.prototype.slice.call(accountsWrap.childNodes),
+        models: Array.prototype.slice.call(modelsWrap.childNodes),
+        issues: Array.prototype.slice.call(issuesWrap.childNodes),
+        endpoints: Array.prototype.slice.call(endpointWrap.childNodes),
+        requests: document.getElementById('requests').textContent,
+        tokens: document.getElementById('tokens').textContent,
+        lastData: lastData
+      };
+      try {
+        document.getElementById('requests').textContent = summary.requests;
+        document.getElementById('tokens').textContent = summary.tokens;
+        replaceChildrenWith(quotaTiles, Array.prototype.slice.call(nextTiles.childNodes));
+        replaceChildrenWith(activityTiles, Array.prototype.slice.call(nextActivity.childNodes));
+        replaceChildrenWith(quotaWrap, Array.prototype.slice.call(nextQuota.childNodes));
+        replaceChildrenWith(accountsWrap, Array.prototype.slice.call(nextAccounts.childNodes));
+        replaceChildrenWith(modelsWrap, Array.prototype.slice.call(nextModels.childNodes));
+        replaceChildrenWith(issuesWrap, Array.prototype.slice.call(nextIssues.childNodes));
+        replaceChildrenWith(endpointWrap, Array.prototype.slice.call(nextEndpoints.childNodes));
+        lastData = data;
+      } catch (err) {
+        document.getElementById('requests').textContent = snap.requests;
+        document.getElementById('tokens').textContent = snap.tokens;
+        nativeReplaceChildren.apply(quotaTiles, snap.quotaTiles);
+        nativeReplaceChildren.apply(activityTiles, snap.activityTiles);
+        nativeReplaceChildren.apply(quotaWrap, snap.quota);
+        nativeReplaceChildren.apply(accountsWrap, snap.accounts);
+        nativeReplaceChildren.apply(modelsWrap, snap.models);
+        nativeReplaceChildren.apply(issuesWrap, snap.issues);
+        nativeReplaceChildren.apply(endpointWrap, snap.endpoints);
+        lastData = snap.lastData;
+        throw err;
+      }
+          }
+        function renderGrouping() {
+          groupButtons.forEach(function (b) {
       b.textContent = grouping === 'combined' ? 'Combined' : 'Separate';
       b.setAttribute('aria-pressed', grouping === 'combined' ? 'true' : 'false');
       b.title = grouping === 'combined' ? 'One row per provider. Click for separate rows.' : 'Separate rows per window and account. Click to combine by provider.';
@@ -476,19 +861,43 @@
     var days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
     return d >= 1 && d <= days;
   }
-  function validDashboard(data) {
-    if (!dashObj(data)) return false;
-    if (['5h', '1d', '1w', '1mo', 'all'].indexOf(data.period) < 0) return false;
-    if (!dashUTC(data.history_start) || !dashUTC(data.history_latest)) return false;
-    if (data.summary !== null && !(dashObj(data.summary) &&
-      dashNums(data.summary, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens']) &&
-      dashOptNum(data.summary.success_rate) && dashOptNum(data.summary.cache_hit_rate))) return false;
-    if (!['windows', 'accounts', 'models', 'issues', 'endpoints'].every(function (k) { return Array.isArray(data[k]); })) return false;
+  function dashWireEndpointID(v) { return typeof v === 'string' && /^ep-[0-9a-f]{32}$/.test(v); }
+  function dashWireCredentialID(v) { return typeof v === 'string' && /^cred-[0-9a-f]{32}$/.test(v); }
+  function dashWireAccount(v) { return v === 'Unattributed' || (typeof v === 'string' && /^[0-9a-f]{32}$/.test(v)); }
+  function validEndpointActivity(e) {
+      var unattributed = e && e.account === 'Unattributed';
+      return dashObj(e) &&
+        typeof e.endpoint === 'string' && dashWireEndpointID(e.endpoint_id) &&
+        typeof e.endpoint_discriminator === 'string' && (e.endpoint_discriminator === '' || dashWireEndpointID(e.endpoint_discriminator)) &&
+        typeof e.status === 'string' &&
+        typeof e.name === 'string' && typeof e.provider === 'string' &&
+        typeof e.host === 'string' &&
+        (dashWireCredentialID(e.credential_id) || (unattributed && e.credential_id === '')) &&
+        !Object.prototype.hasOwnProperty.call(e, 'auth_index') &&
+        dashWireAccount(e.account) &&
+        typeof e.has_quota === 'boolean' && typeof e.quota_vendor === 'string' &&
+        dashNums(e, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens']) &&
+        (e.cost === null || dashNum(e.cost)) &&
+        typeof e.cost_known === 'boolean' && typeof e.cost_defined === 'boolean';
+    }
+    function validDashboard(data) {
+      if (!dashObj(data)) return false;
+      if (['5h', '1d', '1w', '1mo', 'all'].indexOf(data.period) < 0) return false;
+      if (!dashUTC(data.history_start) || !dashUTC(data.history_latest)) return false;
+      if (data.summary !== null && !(dashObj(data.summary) &&
+        dashNums(data.summary, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens']) &&
+        dashOptNum(data.summary.success_rate) && dashOptNum(data.summary.cache_hit_rate))) return false;
+      if (!['windows', 'accounts', 'models', 'issues', 'routes', 'endpoint_activity'].every(function (k) { return Array.isArray(data[k]); })) return false;
+      if (!Object.prototype.hasOwnProperty.call(data, 'endpoint_activity_truncated') ||
+        typeof data.endpoint_activity_truncated !== 'number' ||
+        !Number.isSafeInteger(data.endpoint_activity_truncated) ||
+        data.endpoint_activity_truncated < 0) return false;
+      if (typeof data.endpoint_activity_unavailable !== 'boolean') return false;
     return data.windows.every(function (w) {
       return dashObj(w) && typeof w.vendor === 'string' && typeof w.window === 'string' &&
         dashNums(w, ['used', 'capacity', 'reported', 'accounts', 'cooldown_accounts']);
     }) && data.accounts.every(function (a) {
-      return dashObj(a) && typeof a.provider === 'string' && typeof a.account === 'string' &&
+      return dashObj(a) && typeof a.provider === 'string' && dashWireAccount(a.account) &&
         dashNums(a, ['requests', 'failed', 'canceled', 'total_tokens', 'input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens']) &&
         dashOptNum(a.success_rate) && dashOptNum(a.cache_hit_rate) &&
         typeof a.cost_known === 'boolean' && typeof a.cost_defined === 'boolean' && dashOptNum(a.cost);
@@ -498,18 +907,18 @@
         dashOptNum(m.success_rate) && dashOptNum(m.cache_hit_rate) && dashOptNum(m.avg_ttft_ms) && dashOptNum(m.output_tok_s) &&
         typeof m.cost_known === 'boolean' && typeof m.cost_defined === 'boolean' && dashOptNum(m.cost);
     }) && data.issues.every(function (it) {
-      return dashObj(it) && typeof it.severity === 'string' && typeof it.message === 'string';
-    }) && data.endpoints.every(function (e) {
-      return dashObj(e) && typeof e.endpoint === 'string' && typeof e.status === 'string';
-    });
-  }
-  // On a failed load, keep the selector honest: revert it to the period
+          return dashObj(it) && typeof it.severity === 'string' && typeof it.message === 'string';
+        }) && data.routes.every(function (r) {
+          return dashObj(r) && typeof r.endpoint === 'string' && typeof r.status === 'string';
+        }) && data.endpoint_activity.every(validEndpointActivity);
+            }
+          // On a failed load, keep the selector honest: revert it to the period
   // of the data still on screen instead of leaving new period + old rows.
   function restorePeriod() { period = renderedPeriod; periodControl.value = renderedPeriod; }
   function lock() {
     restorePeriod();
     key = ''; input.value = ''; login.hidden = false; unlockBtn.disabled = false; setBusy(false);
-    currentLoad++; summaryEl.hidden = true; clear(quotaWrap); clear(accountsWrap); clear(modelsWrap); clear(issuesWrap); clear(endpointWrap);
+    currentLoad++; summaryEl.hidden = true; clear(quotaTiles); clear(activityTiles); clear(quotaWrap); clear(accountsWrap); clear(modelsWrap); clear(issuesWrap); clear(endpointWrap);
     setStatus('Locked. Enter the management key to load dashboard again.');
   }
   // While one dashboard request is in flight the controls that start

@@ -27,6 +27,11 @@ type poolUsageWindow struct {
 	Accounts          int     `json:"accounts"`
 	TightestRemaining float64 `json:"tightest_remaining"`
 	CooldownAccounts  int     `json:"cooldown_accounts"`
+	// reportedAuths is an internal per-auth report (endpoint identity + auth
+	// index keys) for the current credentials that actually produced this
+	// window. It is never serialized; dashboard rows use it to mark only
+	// reporting auths quota-backed while pool totals stay on public fields.
+	reportedAuths map[string]struct{}
 }
 
 const (
@@ -37,6 +42,11 @@ const (
 
 	poolUsageCodexVendor = "Codex"
 	poolUsageGoatVendor  = "CommandCode"
+
+	// poolUsageCodexEndpointIdentity is the stable identity of the built-in
+	// Codex OAuth/vendor endpoint. It cannot collide with an openai-compatibility
+	// config identity.
+	poolUsageCodexEndpointIdentity = "codex"
 
 	poolUsageCodexURL           = "https://chatgpt.com/backend-api/wham/usage"
 	poolUsageGoatBaseURL        = "https://api.commandcode.ai"
@@ -115,9 +125,10 @@ func quotaConfigAuths(cfg quotaConfig) []*coreauth.Auth {
 			Status:   coreauth.StatusActive,
 			ProxyURL: cred.proxyURL,
 			Attributes: map[string]string{
-				"source":   "config:commandcode",
-				"api_key":  cred.apiKey,
-				"base_url": poolUsageGoatConfigBaseURL,
+				"source":      "config:commandcode",
+				"api_key":     cred.apiKey,
+				"base_url":    poolUsageGoatConfigBaseURL,
+				"endpoint_id": cred.endpointID,
 			},
 		})
 	}
@@ -426,6 +437,50 @@ func poolUsageRunBounded(ctx context.Context, first, lastExclusive int, work fun
 	wg.Wait()
 }
 
+// poolUsageEndpointIdentity returns the stable endpoint/config identity for
+// an in-process built-in quota auth record. Display labels are never joins.
+func poolUsageEndpointIdentity(auth *coreauth.Auth) string {
+	if auth == nil {
+		return ""
+	}
+	if auth.Attributes != nil {
+		if id := strings.TrimSpace(auth.Attributes["endpoint_id"]); id != "" {
+			return id
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(auth.Provider), "codex") {
+		return poolUsageCodexEndpointIdentity
+	}
+	return strings.TrimSpace(auth.Provider)
+}
+
+// poolUsageEndpointAuthKey joins one stable endpoint identity with one auth
+// index (NUL-separated, never a display vendor/label).
+func poolUsageEndpointAuthKey(identity, authIndex string) string {
+	return identity + "\x00" + authIndex
+}
+
+func poolUsageAuthKey(auth *coreauth.Auth) string {
+	if auth == nil {
+		return ""
+	}
+	index := poolUsageBoundedIndex(auth)
+	if index == "" {
+		return ""
+	}
+	return poolUsageEndpointAuthKey(poolUsageEndpointIdentity(auth), index)
+}
+
+func poolUsageWindowReportAuth(window *poolUsageWindow, authKey string) {
+	if window == nil || authKey == "" {
+		return
+	}
+	if window.reportedAuths == nil {
+		window.reportedAuths = make(map[string]struct{})
+	}
+	window.reportedAuths[authKey] = struct{}{}
+}
+
 // --- Codex ---
 
 type poolUsageCodexTarget struct {
@@ -594,7 +649,18 @@ func collectCodexPoolUsage(ctx context.Context, auths []*coreauth.Auth) []poolUs
 			rows[index] = probe(targets[index])
 		})
 	}
-	return poolUsageAggregateCodex(rows)
+	windows := poolUsageAggregateCodex(rows)
+	for index := range windows {
+		label := windows[index].Window
+		for targetIndex, row := range rows {
+			if value, present := row[label]; present {
+				if _, okPercent := poolUsagePercent(value); okPercent {
+					poolUsageWindowReportAuth(&windows[index], poolUsageAuthKey(targets[targetIndex].auth))
+				}
+			}
+		}
+	}
+	return windows
 }
 
 // --- CommandCode GOAT ---
@@ -809,6 +875,7 @@ func collectGoatPoolUsage(ctx context.Context, auths []*coreauth.Auth) []poolUsa
 		})
 	}
 	rows := make([]map[string]poolUsageCreditWindow, 0, len(uniqueTargets)+missing)
+	authKeys := make([]string, 0, len(uniqueTargets)+missing)
 	for index, row := range probedRows {
 		if excluded[index] {
 			continue
@@ -817,9 +884,20 @@ func collectGoatPoolUsage(ctx context.Context, auths []*coreauth.Auth) []poolUsa
 			row = map[string]poolUsageCreditWindow{}
 		}
 		rows = append(rows, row)
+		authKeys = append(authKeys, poolUsageAuthKey(uniqueTargets[index]))
 	}
 	for count := 0; count < missing; count++ {
 		rows = append(rows, map[string]poolUsageCreditWindow{})
+		authKeys = append(authKeys, "")
 	}
-	return poolUsageAggregateGoat(rows)
+	windows := poolUsageAggregateGoat(rows)
+	for index := range windows {
+		label := windows[index].Window
+		for rowIndex, row := range rows {
+			if _, present := row[label]; present && authKeys[rowIndex] != "" {
+				poolUsageWindowReportAuth(&windows[index], authKeys[rowIndex])
+			}
+		}
+	}
+	return windows
 }

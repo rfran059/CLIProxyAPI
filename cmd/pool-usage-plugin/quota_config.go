@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+
+	"golang.org/x/net/idna"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
@@ -48,6 +52,10 @@ type quotaGoatCredential struct {
 	index    string
 	apiKey   string
 	proxyURL string
+	// endpointID is the stable config endpoint identity used only to map
+	// reported built-in CommandCode quota back to the matching active
+	// dashboard endpoint row. It is never serialized or logged.
+	endpointID string
 }
 
 // quotaCodexCredential is one enabled Codex OAuth record read from the
@@ -58,17 +66,232 @@ type quotaCodexCredential struct {
 	proxyURL string
 }
 
+// quotaOpenAIGroup is the credential-free config metadata required by the
+// active-endpoint dashboard: display name, synthesized provider key, base URL
+// host, enabled state, whether it is the built-in CommandCode/GOAT group, the
+// stable provider+base-URL identity, and current enabled key auth indices.
+// API keys and proxies are never retained here.
+type quotaOpenAIGroup struct {
+	Name       string
+	Provider   string
+	BaseURL    string
+	Host       string
+	Disabled   bool
+	IsGoat     bool
+	identity   string
+	keyIndices []string
+}
+
+// quotaOpenAIEndpointIdentity builds the stable, non-display endpoint
+// identity for an openai-compatibility config group. It never uses the
+// display group name; base URL userinfo/query/fragment are stripped before
+// including scheme, host, port and base path.
+func quotaOpenAIEndpointIdentity(providerKey, baseURL string) string {
+	return "openai-compatibility\x00" + strings.TrimSpace(providerKey) + "\x00" + quotaCanonicalEndpointBase(baseURL)
+}
+
+// quotaEndpointHostnameUsable reports whether an unbracketed hostname is an
+// IPv4 literal or a valid DNS hostname after the module's existing IDNA
+// lookup normalization (golang.org/x/net/idna Lookup.ToASCII, the same
+// normalizer used by the core; no DNS/network lookup is performed). IDNA
+// normalization runs before root-dot handling so a fullwidth/IDNA separator
+// ending an absolute name (buecher.example<U+3002>) maps to the ASCII root dot
+// and validates like example.com.; exactly one trailing ASCII root dot is then
+// stripped from the normalized FQDN before label validation. Empty labels are
+// rejected (leading-dot .example.com, interior-dot example..test, and repeated
+// or mixed trailing separators after normalization such as example.com.. and
+// example.com<U+3002>.); normal example.com, single-label localhost, and
+// punycode xn-- labels remain accepted. ASCII LDH syntax and lengths are
+// enforced on the normalized host: each label is 1..63 chars, the total host
+// is <=253 chars excluding the optional root dot, labels start/end
+// alphanumeric, and interior chars are letters/digits/hyphen.
+func quotaEndpointHostnameUsable(host string) bool {
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	ascii, errIDNA := idna.Lookup.ToASCII(host)
+	if errIDNA != nil || ascii == "" {
+		return false
+	}
+	ascii = strings.TrimSuffix(ascii, ".")
+	if ascii == "" || len(ascii) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(ascii, ".") {
+		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			b := label[i]
+			if !((b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// quotaEndpointAuthorityUsable validates the parsed URL's complete authority:
+// an unbracketed host may contain at most one colon (host:port), while a
+// bracketed authority must be a valid IPv6 literal with either no suffix or
+// exactly one :port suffix. This rejects malformed multiple-colon hosts such
+// as example.test:80:90, missing brackets, and bracket/port junk even when a
+// URL parser leaves Hostname()/Port() partially populated.
+func quotaEndpointAuthorityUsable(parsed *url.URL) bool {
+	if parsed == nil {
+		return false
+	}
+	authority := parsed.Host
+	if authority == "" || strings.TrimSpace(authority) != authority || strings.ContainsAny(authority, "	\r\n\v\f ") {
+		return false
+	}
+	host := ""
+	port := ""
+	hasPort := false
+	if strings.HasPrefix(authority, "[") {
+		closeBracket := strings.IndexByte(authority, ']')
+		if closeBracket < 0 {
+			return false
+		}
+		host = authority[1:closeBracket]
+		rest := authority[closeBracket+1:]
+		if rest != "" {
+			if rest[0] != ':' {
+				return false
+			}
+			port = rest[1:]
+			if port == "" {
+				return false
+			}
+			hasPort = true
+		}
+		if strings.ContainsAny(host, "[]") || strings.ContainsAny(port, ":[]") {
+			return false
+		}
+		ipHost := host
+		if zone := strings.IndexByte(ipHost, '%'); zone >= 0 {
+			if zone == 0 || zone == len(ipHost)-1 {
+				return false
+			}
+			ipHost = ipHost[:zone]
+		}
+		if !strings.Contains(ipHost, ":") || net.ParseIP(ipHost) == nil {
+			return false
+		}
+	} else {
+		if strings.ContainsAny(authority, "[]") || strings.Count(authority, ":") > 1 {
+			return false
+		}
+		if colon := strings.IndexByte(authority, ':'); colon >= 0 {
+			host = authority[:colon]
+			port = authority[colon+1:]
+			if port == "" {
+				return false
+			}
+			hasPort = true
+		} else {
+			host = authority
+		}
+		if parsed.Hostname() == "" || !quotaEndpointHostnameUsable(host) {
+			return false
+		}
+	}
+	if host == "" || strings.ContainsAny(host, "\\/") || parsed.Hostname() == "" {
+		return false
+	}
+	if hasPort {
+		number, errPort := strconv.Atoi(port)
+		if errPort != nil || number < 1 || number > 65535 || parsed.Port() != port {
+			return false
+		}
+	} else if parsed.Port() != "" {
+		return false
+	}
+	return true
+}
+
+// quotaEndpointBaseURLUsable reports whether a configured generic endpoint
+// base is absolute HTTP(S) with a valid complete authority and, when present,
+// an in-range TCP port (1..65535). Core config sanitization only trims nonempty
+// base URLs, so discovery applies this eligibility gate before assigning
+// active credential indices; malformed, relative, scheme-less, hostless,
+// malformed-authority, out-of-range-port and non-HTTP(S) bases must never
+// appear as enabled idle rows.
+func quotaEndpointBaseURLUsable(baseURL string) bool {
+	raw := strings.TrimSpace(baseURL)
+	if raw == "" {
+		return false
+	}
+	parsed, errParse := url.Parse(raw)
+	if errParse != nil || !parsed.IsAbs() || !quotaEndpointAuthorityUsable(parsed) {
+		return false
+	}
+	return strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https")
+}
+
+func quotaEndpointHostPreservingZoneCase(hostPort string) string {
+	if hostPort == "" {
+		return ""
+	}
+	lowerHostPreservingZone := func(host string) string {
+		if pct := strings.IndexByte(host, '%'); pct >= 0 && strings.Contains(host[:pct], ":") {
+			return strings.ToLower(host[:pct]) + host[pct:]
+		}
+		return strings.ToLower(host)
+	}
+	if strings.HasPrefix(hostPort, "[") {
+		closeBracket := strings.IndexByte(hostPort, ']')
+		if closeBracket < 0 {
+			return strings.ToLower(hostPort)
+		}
+		return "[" + lowerHostPreservingZone(hostPort[1:closeBracket]) + hostPort[closeBracket:]
+	}
+	return lowerHostPreservingZone(hostPort)
+}
+
+func quotaCanonicalEndpointBase(baseURL string) string {
+	raw := strings.TrimSpace(baseURL)
+	if raw == "" {
+		return ""
+	}
+	u, errParse := url.Parse(raw)
+	if errParse != nil || u.Scheme == "" || u.Host == "" {
+		cleaned := raw
+		if at := strings.LastIndex(cleaned, "@"); at >= 0 {
+			cleaned = cleaned[at+1:]
+		}
+		if q := strings.IndexAny(cleaned, "?#"); q >= 0 {
+			cleaned = cleaned[:q]
+		}
+		return cleaned
+	}
+	// net/url has already decoded one level of authority escaping (for example
+	// a URI zone delimiter %25 becomes %). Lowercase only the case-insensitive
+	// host/IP portion; preserve a scoped IPv6 zone identifier byte-for-byte so
+	// ethA and etha remain distinct interfaces/endpoints. Do not unescape again.
+	host := quotaEndpointHostPreservingZoneCase(u.Host)
+	path := strings.TrimRight(u.EscapedPath(), "/")
+	return strings.ToLower(u.Scheme) + "://" + host + path
+}
+
 // quotaConfig is the minimal plugin-local snapshot derived from the CPA
 // config file plus the standard auth directory.
 //
 // clientKeys holds the existing static CPA API keys (access.api-keys),
 // hashed only for constant-time comparison; plaintext is never retained.
+// openaiGroups and codexIndices describe active endpoint metadata for
+// the dashboard; they carry no credential material.
 type quotaConfig struct {
-	loopback   bool
-	clientKeys map[[32]byte]struct{}
-	goat       []quotaGoatCredential
-	codex      []quotaCodexCredential
-	authDir    string
+	loopback     bool
+	clientKeys   map[[32]byte]struct{}
+	goat         []quotaGoatCredential
+	codex        []quotaCodexCredential
+	openaiGroups []quotaOpenAIGroup
+	codexIndices []string
+	authDir      string
 }
 
 // quotaLoopbackHost reports whether an explicit bind host is loopback.
@@ -183,6 +406,33 @@ func readQuotaConfig(path string) (quotaConfig, error) {
 		out.clientKeys[quotaKeyDigest(key)] = struct{}{}
 	}
 
+	// Active endpoint metadata (credential-free) for the dashboard's current
+	// enabled keyed openai-compatibility groups. This is discovery only: no
+	// quota probing or credential admission is derived from it here.
+	out.openaiGroups = make([]quotaOpenAIGroup, 0, len(parsed.OpenAICompatibility))
+	for groupIndex := range parsed.OpenAICompatibility {
+		group := &parsed.OpenAICompatibility[groupIndex]
+		name := strings.TrimSpace(group.Name)
+		if name == "" {
+			name = "openai-compatibility"
+		}
+		provider := quotaCompatProviderKey(name)
+		baseURL := strings.TrimSpace(group.BaseURL)
+		host := ""
+		if u, errParseURL := url.Parse(baseURL); errParseURL == nil {
+			host = strings.TrimSpace(u.Hostname())
+		}
+		out.openaiGroups = append(out.openaiGroups, quotaOpenAIGroup{
+			Name:     name,
+			Provider: provider,
+			BaseURL:  baseURL,
+			Host:     host,
+			Disabled: group.Disabled,
+			IsGoat:   baseURL == quotaGoatConfigBaseURL,
+			identity: quotaOpenAIEndpointIdentity(provider, baseURL),
+		})
+	}
+
 	// CommandCode (GOAT): enabled openai-compatibility groups whose base URL
 	// is exactly the GOAT provider URL. CPA synthesizes these as auths with
 	// ID prefix "openai-compatibility:" and source "config:<name>[<token>]";
@@ -224,10 +474,59 @@ func readQuotaConfig(path string) (quotaConfig, error) {
 				},
 			}
 			cred.index = quotaBoundedAuthIndex(synth, "openai-compatibility:"+strings.TrimSpace(group.BaseURL)+"+"+apiKey)
+			cred.endpointID = quotaOpenAIEndpointIdentity(quotaCompatProviderKey(providerName), strings.TrimSpace(group.BaseURL))
 			out.goat = append(out.goat, cred)
 		}
 		if len(out.goat) >= quotaMaxGoatKeys {
 			break
+		}
+	}
+
+	// Enabled keyed group auth indices for active endpoint rows. This is
+	// credential discovery only (no generic quota probing): disabled, keyless,
+	// invalid-key and ineligible-base groups never create active rows.
+	for groupIndex := range parsed.OpenAICompatibility {
+		if groupIndex >= len(out.openaiGroups) {
+			break
+		}
+		group := &parsed.OpenAICompatibility[groupIndex]
+		if group.Disabled {
+			continue
+		}
+		baseURL := strings.TrimSpace(group.BaseURL)
+		if !quotaEndpointBaseURLUsable(baseURL) {
+			continue
+		}
+		groupName := strings.TrimSpace(group.Name)
+		if groupName == "" {
+			groupName = "openai-compatibility"
+		}
+		providerName := strings.ToLower(groupName)
+		providerKey := quotaCompatProviderKey(providerName)
+		seenIndex := map[string]bool{}
+		for _, entry := range group.APIKeyEntries {
+			key := strings.TrimSpace(entry.APIKey)
+			if key == "" || len(key) > quotaMaxKeyBytes {
+				continue
+			}
+			synth := &coreauth.Auth{
+				ID:       "openai-compatibility:" + providerName,
+				Provider: providerKey,
+				Status:   coreauth.StatusActive,
+				ProxyURL: strings.TrimSpace(entry.ProxyURL),
+				Attributes: map[string]string{
+					"source":      "config:" + providerName,
+					"api_key":     key,
+					"base_url":    baseURL,
+					"compat_name": group.Name,
+				},
+			}
+			index := quotaBoundedAuthIndex(synth, "openai-compatibility:"+baseURL+"+"+key)
+			if index == "" || seenIndex[index] {
+				continue
+			}
+			seenIndex[index] = true
+			out.openaiGroups[groupIndex].keyIndices = append(out.openaiGroups[groupIndex].keyIndices, index)
 		}
 	}
 
@@ -242,6 +541,12 @@ func readQuotaConfig(path string) (quotaConfig, error) {
 		return quotaConfig{}, errCodex
 	}
 	out.codex = codex
+	out.codexIndices = make([]string, 0, len(codex))
+	for _, cred := range codex {
+		if cred.index != "" {
+			out.codexIndices = append(out.codexIndices, cred.index)
+		}
+	}
 	return out, nil
 }
 

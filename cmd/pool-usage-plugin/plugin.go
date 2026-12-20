@@ -147,6 +147,9 @@ func cliproxy_plugin_init(host *C.cliproxy_host_api, plugin *C.cliproxy_plugin_a
 	if plugin == nil {
 		return 1
 	}
+	// Generate the process-local endpoint wire-ID key exactly once at plugin
+	// init. It stays in memory only and is never serialized/logged.
+	dashboardEnsureEndpointWireKey()
 	C.store_host_api(host)
 	plugin.abi_version = C.uint32_t(pluginabi.ABIVersion)
 	plugin.call = C.cliproxy_plugin_call_fn(C.cliproxyPluginCall)
@@ -234,7 +237,7 @@ func handlePluginMethod(method string, request []byte) ([]byte, error) {
 // version does not match the dispatch Version. Bump it here ONLY and
 // rebuild via scripts/build-install-pool-usage.sh, which reads this
 // constant so filename and registration can never diverge.
-const pluginVersion = "0.2.39"
+const pluginVersion = "0.2.46"
 
 func pluginRegistration() registration {
 	return registration{
