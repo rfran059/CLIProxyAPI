@@ -131,7 +131,7 @@ function activityRow(endpoint, name, provider, host, credentialSeed, account, ha
 
 // Built-in CommandCode/Codex quota tiles + generic usage-only endpoint rows.
 // Only CommandCode/Codex are quota-backed (2 quota tiles); Joe AI, OpenRouter,
-// and Opencode are generic usage-only activity tiles. Idle is active but has
+// and Opencode are generic usage-only endpoints. Idle is active but has
 // no activity, so it appears only in the table.
 const ACTIVITY_FIXTURE = JSON.parse(JSON.stringify(FIXTURE));
 ACTIVITY_FIXTURE.windows = [
@@ -154,14 +154,14 @@ ACTIVITY_FIXTURE.endpoint_activity = [
 const DISCONNECT_FIXTURE = JSON.parse(JSON.stringify(ACTIVITY_FIXTURE));
 DISCONNECT_FIXTURE.windows = DISCONNECT_FIXTURE.windows.filter((w) => w.vendor !== 'CommandCode' && w.vendor !== 'Opencode');
 DISCONNECT_FIXTURE.endpoint_activity = DISCONNECT_FIXTURE.endpoint_activity.filter((e) => e.provider !== 'openai-compatible-joe ai' && e.provider !== 'openai-compatible-ccd1' && e.provider !== 'openai-compatible-opencode');
-// Active endpoint rows omitted by the shared cap: activity tiles must mark
-// their sums partial instead of presenting capped totals as complete.
+// Active endpoint rows omitted by the shared cap: the endpoint section note
+// surfaces the omitted count instead of presenting capped totals as complete.
 const TRUNCATED_ACTIVITY_FIXTURE = JSON.parse(JSON.stringify(ACTIVITY_FIXTURE));
 TRUNCATED_ACTIVITY_FIXTURE.endpoint_activity_truncated = 7;
 
 
 // Prototype/delimiter provider keys must stay distinct and aggregate per
-// provider (P|Q has two auths -> one activity tile with 20 requests).
+// provider (P|Q has two auths that stay separate table rows, 4 and 16).
 const COLLISION_FIXTURE = JSON.parse(JSON.stringify(FIXTURE));
 COLLISION_FIXTURE.endpoint_activity = [
   activityRow('Proto · p.example', 'Proto', '__proto__', 'p.example', 'a1', 'acct-1', false, '', 1, 0, 0, 10, 1, 0, 1, 0, true, true),
@@ -229,15 +229,6 @@ MIXED_AUTH_FIXTURE.endpoint_activity = [
   activityRow('CCPool · c.example', 'CCPool', 'openai-compatible-ccpool', 'c.example', 'oc-idle', 'acct-idle', true, 'CommandCode', 0, 0, 0, 0, 0, 0, 0, null, false, false)
 ];
 
-// Ordinary non-mixed underpriced activity cards at narrow two-column width:
-// the visible pricing warning/explanation must wrap inside auto-height cards
-// instead of clipping in a fixed-height ellipsized footer.
-const UNDERDEFINED_ACTIVITY_FIXTURE = JSON.parse(JSON.stringify(FIXTURE));
-UNDERDEFINED_ACTIVITY_FIXTURE.endpoint_activity = [
-  activityRow('Pricing A · a.example', 'Pricing A', 'openai-compatible-pricing-a', 'a.example', 'pricing-a', 'acct-pricing-a', false, '', 40, 0, 0, 4000, 3000, 1000, 0, 0.4, true, false),
-  activityRow('Pricing B · b.example', 'Pricing B', 'openai-compatible-pricing-b', 'b.example', 'pricing-b', 'acct-pricing-b', false, '', 20, 0, 0, 2000, 1500, 500, 0, 0.2, true, false)
-];
-
 // Keyed identifier consumer fixture: production-shaped ep-/cred-/account
 // 32-hex process-local IDs. The view must render them opaquely and treat a
 // rotated payload as a fresh view with no persisted ID mapping.
@@ -293,7 +284,7 @@ INVALID_KEYED_FIELD_FIXTURES.legacyAuthIndexAlias.endpoint_activity[0].auth_inde
 
 // Unavailable endpoint activity (missing/broken history DB): configured rows
 // keep labels/keyed IDs/quota metadata, but their raw zero counts are unknown
-// and must render as — in the Active endpoints table; no zero activity tiles.
+// and must render as — in the Active endpoints table; no misleading zero rows.
 const UNAVAILABLE_MISSING_HISTORY_FIXTURE = JSON.parse(JSON.stringify(FIXTURE));
 UNAVAILABLE_MISSING_HISTORY_FIXTURE.summary = null;
 UNAVAILABLE_MISSING_HISTORY_FIXTURE.accounts = [];
@@ -399,7 +390,7 @@ POOL_HOST_CASE_FIXTURE.endpoint_activity = [
 ];
 
 // Rich distinct before/after payloads for the late-commit rollback test: every
-// section (summary, quota/activity tiles, quota windows, accounts, models,
+// section (summary, quota tiles, quota windows, accounts, models,
 // issues, routes, legacy endpoints, active endpoint rows and period) is
 // nonempty and differs between the two payloads.
 const ROLLBACK_BEFORE = {
@@ -493,21 +484,6 @@ DISCRIMINATOR_SECRET_FIXTURE.endpoint_activity = [
 ];
 const DISCRIMINATOR_SECRET_RAW_PATH = '/provider/v1/sk-dum...path';
 const DISCRIMINATOR_COLLISION_RAW_PATHS = ['/foo/bar', '/foo-bar'];
-
-// High-cardinality active endpoints: built-in quota plus 15 usage-only
-// activity tiles (12 extra configured endpoints) forces desktop/mobile
-// wrapping. Activity cards must keep a readable minimum track width and sit
-// in their own wrapping grid so controls, requests/tokens and quota tiles are
-// never squeezed or overlapped.
-const HIGH_CARD_ACTIVITY_FIXTURE = JSON.parse(JSON.stringify(ACTIVITY_FIXTURE));
-HIGH_CARD_ACTIVITY_FIXTURE.endpoint_activity = HIGH_CARD_ACTIVITY_FIXTURE.endpoint_activity.concat(
-  Array.from({ length: 12 }, (_, idx) => {
-    const i = idx + 1;
-    return activityRow('Endpoint ' + i + ' · ep' + i + '.example', 'Endpoint ' + i, 'openai-compatible-ep' + i,
-      'ep' + i + '.example', 'hc-' + i, 'acct-hc-' + i, false, '', 5 + i, 0, 0, 500 + i * 10,
-      300 + i * 5, 100, 100, 0.12, true, true, 'ep-high-card-' + String(i).padStart(2, '0'));
-  }));
-
 
 function loadPlaywright() {
   const candidates = [];
@@ -692,7 +668,6 @@ function loadPlaywright() {
         requests: document.getElementById('requests').textContent,
         tokens: document.getElementById('tokens').textContent,
         quotaTiles: document.getElementById('quotaTiles').innerHTML,
-        activityTiles: document.getElementById('activityTiles').innerHTML,
         endpoints: document.getElementById('endpointWrap').innerHTML,
       });
       const before = snap();
@@ -704,8 +679,6 @@ function loadPlaywright() {
         period: document.getElementById('period').disabled,
         status: document.getElementById('status').textContent,
         preserved: snap() === before,
-        activityCount: document.querySelectorAll('#activityTiles .activity').length,
-        activityWarnings: document.querySelectorAll('#activityTiles .activity-truncation-note').length,
       };
     };
     out.nullBody = await clickRefresh(function () {
@@ -803,7 +776,7 @@ function loadPlaywright() {
   }
   for (const name of ['missingActivityTruncated', 'fractionalActivityTruncated', 'negativeActivityTruncated', 'stringActivityTruncated', 'nullActivityTruncated', 'nanActivityTruncated', 'infinityActivityTruncated']) {
     const r = errPaths[name];
-    expect(name + ' rejected before render; prior valid data preserved and no capped activity rendered as complete', r.refresh === false && r.period === false && r.status === 'Dashboard returned an unexpected response.' && r.preserved === true && r.activityCount === 0 && r.activityWarnings === 0, JSON.stringify(r));
+    expect(name + ' rejected before render; prior valid data preserved', r.refresh === false && r.period === false && r.status === 'Dashboard returned an unexpected response.' && r.preserved === true, JSON.stringify(r));
   }
   expect('HTTP 500 clears busy + errors', errPaths.http500.refresh === false && errPaths.http500.period === false && errPaths.http500.status === 'Dashboard request failed (500).', JSON.stringify(errPaths.http500));
   expect('network reject clears busy + errors', errPaths.network.refresh === false && errPaths.network.period === false && errPaths.network.status === 'Could not reach the dashboard service.', JSON.stringify(errPaths.network));
@@ -895,7 +868,7 @@ function loadPlaywright() {
     };
     // 6. Late commit-phase failure AFTER every live section replacement has
     // mutated the page. Distinct rich BEFORE/AFTER payloads populate quota
-    // tiles/windows, activity tiles, accounts, models, issues, routes/legacy
+    // tiles/windows, accounts, models, issues, routes/legacy
     // endpoints and active endpoint rows; the AFTER payload is selected as
     // period=all. Rollback must restore every section exactly to BEFORE,
     // including selected period, tile/panel HTML, endpoint rows and lastData.
@@ -912,7 +885,6 @@ function loadPlaywright() {
       requests: document.getElementById('requests').textContent,
       tokens: document.getElementById('tokens').textContent,
       quotaTiles: document.getElementById('quotaTiles').innerHTML,
-      activityTiles: document.getElementById('activityTiles').innerHTML,
       quota: quotaWrap.innerHTML,
       accounts: accountsWrap.innerHTML,
       accountsText: accountsWrap.textContent,
@@ -929,7 +901,7 @@ function loadPlaywright() {
       accountsPressed: document.getElementById('accountsGroup').getAttribute('aria-pressed'),
     };
     // Guard: the BEFORE view must be fully populated before testing rollback.
-    var beforePopulated = beforeCommit.quotaTiles.length > 0 && beforeCommit.activityTiles.length > 0 &&
+    var beforePopulated = beforeCommit.quotaTiles.length > 0 &&
       beforeCommit.quota.length > 0 && beforeCommit.accounts.length > 0 && beforeCommit.models.length > 0 &&
       beforeCommit.issues.length > 0 && beforeCommit.endpoints.length > 0 &&
       beforeCommit.requests !== '—' && beforeCommit.tokens !== '—' && /Updated just now/.test(beforeCommit.status);
@@ -945,14 +917,13 @@ function loadPlaywright() {
     Element.prototype.replaceChildren = function () {
       rcCount++;
       var result = origRC.apply(this, arguments);
-      if (rcCount === 7) {
-        // All seven live sections (quota tiles, activity tiles, quota,
+      if (rcCount === 6) {
+        // All six live sections (quota tiles, quota,
         // accounts, models, issues, endpoints/routes) now contain AFTER.
         lateSnapshot = {
           requests: document.getElementById('requests').textContent,
           tokens: document.getElementById('tokens').textContent,
           quotaTiles: document.getElementById('quotaTiles').innerHTML,
-          activityTiles: document.getElementById('activityTiles').innerHTML,
           quota: quotaWrap.innerHTML,
           accounts: accountsWrap.innerHTML,
           models: modelsWrap.innerHTML,
@@ -971,7 +942,6 @@ function loadPlaywright() {
       requests: lateSnapshot.requests !== beforeCommit.requests && lateSnapshot.requests === '777',
       tokens: lateSnapshot.tokens !== beforeCommit.tokens,
       quotaTiles: lateSnapshot.quotaTiles !== beforeCommit.quotaTiles,
-      activityTiles: lateSnapshot.activityTiles !== beforeCommit.activityTiles,
       quota: lateSnapshot.quota !== beforeCommit.quota,
       accounts: lateSnapshot.accounts !== beforeCommit.accounts,
       models: lateSnapshot.models !== beforeCommit.models,
@@ -988,14 +958,13 @@ function loadPlaywright() {
       rcCount: rcCount,
       beforePopulated: beforePopulated,
       lateMutationAllSections: !!lateMutated && lateMutated.requests && lateMutated.tokens &&
-        lateMutated.quotaTiles && lateMutated.activityTiles && lateMutated.quota &&
+        lateMutated.quotaTiles && lateMutated.quota &&
         lateMutated.accounts && lateMutated.models && lateMutated.issues &&
         lateMutated.endpoints && lateMutated.periodWasAll,
       lateMutated: lateMutated,
       requestsRestored: document.getElementById('requests').textContent === beforeCommit.requests,
       tokensRestored: document.getElementById('tokens').textContent === beforeCommit.tokens,
       quotaTilesRestored: document.getElementById('quotaTiles').innerHTML === beforeCommit.quotaTiles,
-      activityTilesRestored: document.getElementById('activityTiles').innerHTML === beforeCommit.activityTiles,
       quotaRestored: quotaWrap.innerHTML === beforeCommit.quota,
       accountsRestored: accountsWrap.innerHTML === beforeCommit.accounts,
       modelsRestored: modelsWrap.innerHTML === beforeCommit.models,
@@ -1039,8 +1008,8 @@ function loadPlaywright() {
   expect('malformed history bound rejected, prior data preserved, selector restored', periodSafety.badBound.value === '1d' && periodSafety.badBound.status === 'Dashboard returned an unexpected response.' && periodSafety.badBound.refresh === false && periodSafety.badBound.period === false && periodSafety.badBound.requestsPreserved === true, JSON.stringify(periodSafety.badBound));
   expect('render error during period switch preserves prior panels + selector', periodSafety.renderError.value === '1d' && periodSafety.renderError.status === 'Dashboard returned an unexpected response.' && periodSafety.renderError.refresh === false && periodSafety.renderError.period === false && periodSafety.renderError.requestsPreserved === true && periodSafety.renderError.quotaPreserved === true, JSON.stringify(periodSafety.renderError));
   const ce = periodSafety.commitError;
-  expect('late commit error fires only after all seven live section replacements mutated the rich BEFORE view', ce.beforePopulated === true && ce.beforeStatusHealthy === true && ce.lateMutationAllSections === true && ce.rcCount === 7, JSON.stringify(ce));
-  expect('late commit error rolls back summary, both tile sections, every panel/table, endpoint rows/routes, period, controls and lastData exactly', ce.value === '1d' && ce.status === 'Dashboard returned an unexpected response.' && ce.refresh === false && ce.period === false && ce.unlock === false && ce.loginHidden === true && ce.summaryHidden === false && ce.controlsRestored === true && ce.controlsReenabled === true && ce.statusTerminal === true && ce.selectedPeriodRestored === true && ce.requestsRestored && ce.tokensRestored && ce.quotaTilesRestored && ce.activityTilesRestored && ce.quotaRestored && ce.accountsRestored && ce.modelsRestored && ce.issuesRestored && ce.endpointsRestored && ce.endpointRowsRestored && ce.routesRestored && ce.priorPayloadRestored, JSON.stringify(ce));
+  expect('late commit error fires only after all six live section replacements mutated the rich BEFORE view', ce.beforePopulated === true && ce.beforeStatusHealthy === true && ce.lateMutationAllSections === true && ce.rcCount === 6, JSON.stringify(ce));
+  expect('late commit error rolls back summary, the tile section, every panel/table, endpoint rows/routes, period, controls and lastData exactly', ce.value === '1d' && ce.status === 'Dashboard returned an unexpected response.' && ce.refresh === false && ce.period === false && ce.unlock === false && ce.loginHidden === true && ce.summaryHidden === false && ce.controlsRestored === true && ce.controlsReenabled === true && ce.statusTerminal === true && ce.selectedPeriodRestored === true && ce.requestsRestored && ce.tokensRestored && ce.quotaTilesRestored && ce.quotaRestored && ce.accountsRestored && ce.modelsRestored && ce.issuesRestored && ce.endpointsRestored && ce.endpointRowsRestored && ce.routesRestored && ce.priorPayloadRestored, JSON.stringify(ce));
   expect('late commit rollback fixture: no page errors', pageErrors.length === 0, JSON.stringify(pageErrors));
 
   // 401 and 403 during a period switch lock the view and restore the
@@ -1111,9 +1080,7 @@ function loadPlaywright() {
           const info = await m.evaluate(() => ({
             status: document.getElementById('status').textContent,
             summaryHidden: document.getElementById('summary').hidden,
-            activityHidden: document.getElementById('activityTiles').hidden,
             metrics: document.getElementById('summary').innerHTML.slice(0, 2000),
-            activity: document.getElementById('activityTiles').innerHTML.slice(0, 1000)
           }));
           console.log('LOAD_FAIL ' + JSON.stringify({ fx: fx && fx.summary, info, errs }));
           throw e;
@@ -1128,7 +1095,6 @@ function loadPlaywright() {
       const kids = Array.from(summary.children).flatMap((k) => {
         const d = getComputedStyle(k).display;
         if (d === 'contents') return Array.from(k.children);
-        if (k.id === 'activityTiles' && d === 'grid') return Array.from(k.children);
         return [k];
       });
       const items = kids.map((k) => {
@@ -1228,83 +1194,6 @@ function loadPlaywright() {
       }
       return rows;
     }
-    function expectedDynamicRows(width, quotaKeys, activityKeys) {
-      const sorted = (...a) => a.slice().sort();
-      const rows = [];
-      // Release A activity cards live in a separate wrapping grid (#activityTiles)
-      // below the control/stat/quota/control flex row; at <=900px the built-in
-      // quota tiles fall to their own 50% row before the activity grid.
-      const avail = Math.min(width, 1180) - 32;
-      const gridCols = Math.max(1, Math.floor((avail + 8) / 168));
-      if (width <= 380) {
-        rows.push(sorted('refresh', 'period-control', 'forget'));
-        rows.push(sorted('requests', 'tokens'));
-      } else if (width <= 900) {
-        rows.push(sorted('refresh', 'period-control', 'requests', 'tokens', 'forget'));
-      } else {
-        rows.push(sorted('refresh', 'period-control', 'requests', 'tokens', ...quotaKeys, 'forget'));
-        for (let i = 0; i < activityKeys.length; i += gridCols) rows.push(sorted(...activityKeys.slice(i, i + gridCols)));
-        return rows;
-      }
-      for (let i = 0; i < quotaKeys.length; i += 2) rows.push(sorted(...quotaKeys.slice(i, i + 2)));
-      for (let i = 0; i < activityKeys.length; i += gridCols) rows.push(sorted(...activityKeys.slice(i, i + gridCols)));
-      return rows;
-    }
-    async function measureDynamic(m) {
-      return await m.evaluate(() => {
-        const EPS = 0.01;
-        const summary = document.getElementById('summary');
-        const kids = Array.from(summary.children).flatMap((k) => {
-          const d = getComputedStyle(k).display;
-          if (d === 'contents') return Array.from(k.children);
-          if (k.id === 'activityTiles' && d === 'grid') return Array.from(k.children);
-          return [k];
-        });
-        const items = kids.map((k) => {
-          const b = k.getBoundingClientRect();
-          const v = k.querySelector('.value');
-          const label = k.querySelector('.label');
-          const line = k.querySelector('.activity-line');
-          return {
-            key: k.id || (v && v.id) || (k.classList.contains('period-control') ? 'period-control' : (k.className || k.tagName)),
-            top: b.top, left: b.left, right: b.right, bottom: b.bottom, w: b.width, h: b.height,
-            sw: k.scrollWidth, cw: k.clientWidth, sh: k.scrollHeight, ch: k.clientHeight,
-            hasMeter: !!k.querySelector('meter'), hasActivity: !!line,
-            activityText: line ? line.textContent : '',
-            value: v ? v.textContent : '',
-            suffix: (k.querySelector('.window-suffix') || {}).textContent || '',
-            label: label ? label.textContent : '',
-            title: k.title || ''
-          };
-        });
-        let overlap = 0;
-        for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
-          const a = kids[i].getBoundingClientRect(), b = kids[j].getBoundingClientRect();
-          if (a.left < b.right - EPS && b.left < a.right - EPS && a.top < b.bottom - EPS && b.top < a.bottom - EPS) overlap++;
-        }
-        const clip = (el) => { const b = el.getBoundingClientRect(), border = parseFloat(getComputedStyle(el).borderLeftWidth) || 0; return { left: b.left + border, right: b.right - border, top: b.top + border, bottom: b.bottom - border }; };
-        const quota = items.filter((x) => x.key.startsWith('quota-tile-'));
-        const activity = items.filter((x) => x.key.startsWith('activity-tile-'));
-        const activityOk = activity.every((x) => {
-          const card = document.getElementById(x.key);
-          const line = card.querySelector('.activity-line');
-          const lb = line.getBoundingClientRect(), cb = clip(card);
-          return x.hasActivity && line.scrollWidth <= line.clientWidth + 1 &&
-            lb.left >= cb.left - EPS && lb.right <= cb.right + EPS && lb.top >= cb.top - EPS && lb.bottom <= cb.bottom + EPS;
-        });
-        return { items, overlap, overflowX: summary.scrollWidth > summary.clientWidth,
-          allEqualHeight: Math.max.apply(null, items.map((i) => i.h)) - Math.min.apply(null, items.map((i) => i.h)) <= EPS,
-          noOverflow: items.every((i) => i.sh <= i.ch + 1 && i.sw <= i.cw + 1),
-          quota, activity, activityOk };
-      });
-    }
-    function checkDynamicGeometry(prefix, mob) {
-      expect(prefix + ': no tile overlap', mob.overlap === 0, JSON.stringify(mob.items));
-      expect(prefix + ': no horizontal overflow in metrics', !mob.overflowX, JSON.stringify(mob.items));
-      expect(prefix + ': all tiles equal height', mob.allEqualHeight, JSON.stringify(mob.items));
-      expect(prefix + ': no tile content overflow', mob.noOverflow, JSON.stringify(mob.items));
-      expect(prefix + ': activity lines single-line and fully visible inside tile clip', mob.activityOk, JSON.stringify(mob.activity));
-    }
   async function checkNarrow(width) {
     const normal = await loadPage(width, FIXTURE);
     await normal.m.screenshot({ path: path.join(outAbs, 'toolbar-w-' + width + '.png') });
@@ -1352,39 +1241,16 @@ function loadPlaywright() {
   // Generic multi-vendor quota layout is deferred to Release B; Release A
   // keeps the built-in Codex/CommandCode quota tiles and usage-only activity.
 
-    // ---- Dynamic endpoint activity: generic usage-only tiles, quota vs usage-only,
-    // broadest window selection, prototype/delimiter safety, and add/remove on refresh.
-    async function checkActivityPage(width, fx, expectedQuota, expectedActivity) {
-      const page = await loadPage(width, fx);
-      const mob = await measureDynamic(page.m);
-      expect('width ' + width + ': activity fixture renders ' + expectedQuota + ' quota + ' + expectedActivity + ' activity tiles', mob.quota.length === expectedQuota && mob.activity.length === expectedActivity, JSON.stringify({ quota: mob.quota.map((x) => x.key), activity: mob.activity.map((x) => x.key) }));
-      expect('width ' + width + ': activity tiles show requests/req and no meter', mob.activity.length === expectedActivity && mob.activity.every((x) => x.suffix === 'req' && !x.hasMeter && /^\d+$/.test(x.value)), JSON.stringify(mob.activity.map((x) => ({ key: x.key, value: x.value, suffix: x.suffix, hasMeter: x.hasMeter, text: x.activityText }))));
-      expect('width ' + width + ': quota tiles render meters and percentages', mob.quota.length === expectedQuota && mob.quota.every((x) => x.hasMeter && /%$/.test(x.value)), JSON.stringify(mob.quota.map((x) => ({ key: x.key, value: x.value, hasMeter: x.hasMeter }))));
-      expect('width ' + width + ': activity lines single-line, visible and inside tile clip', mob.activityOk, JSON.stringify(mob.activity));
-      checkDynamicGeometry('width ' + width, mob);
-      expect('width ' + width + ': intended dynamic row membership', JSON.stringify(rowGroups(mob)) === JSON.stringify(expectedDynamicRows(width, mob.quota.map((x) => x.key), mob.activity.map((x) => x.key))), JSON.stringify({ actual: rowGroups(mob), expected: expectedDynamicRows(width, mob.quota.map((x) => x.key), mob.activity.map((x) => x.key)) }));
-      expect('width ' + width + ': no page errors', page.errs.length === 0, JSON.stringify(page.errs));
-      await page.m.close();
-    }
-    for (const w of [1180, 390, 320]) await checkActivityPage(w, ACTIVITY_FIXTURE, 2, 3);
-
     const activityPage = await loadPage(390, ACTIVITY_FIXTURE);
     const activityState = await activityPage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       const activeRows = tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : [];
       return {
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({
-          label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent,
-          suffix: t.querySelector('.window-suffix').textContent, line: t.querySelector('.activity-line').textContent,
-          title: t.title, meter: !!t.querySelector('meter')
-        })),
         rows: activeRows,
         quotaHeaders: Array.from(document.querySelectorAll('#quotaWrap thead th')).map((x) => x.textContent)
       };
     });
-    expect('activity tiles: quota-backed built-ins do not get duplicate activity tiles', activityState.tiles.length === 3 && activityState.tiles.every((t) => t.label !== 'CCD1' && t.label !== 'Codex'), JSON.stringify(activityState.tiles));
-    expect('activity tiles: generic usage-only endpoints (Joe AI, OpenRouter, Opencode) all appear with requests/req, tokens/success/cost and no meter', activityState.tiles.length === 3 && activityState.tiles[0].label === 'Joe AI · cc.joeai.live' && activityState.tiles[0].value === '622' && activityState.tiles[0].suffix === 'req' && !activityState.tiles[0].meter && activityState.tiles[0].line.includes('120.0k tok') && activityState.tiles[0].line.includes('99.5%') && activityState.tiles[0].line.includes('$1.25') && activityState.tiles[1].label === 'OpenRouter · openrouter.ai' && activityState.tiles[1].value === '40' && activityState.tiles[1].line.includes('5,000 tok') && activityState.tiles[1].line.includes('100.0%') && activityState.tiles[1].line.includes('$0.00') && activityState.tiles[2].label === 'Opencode · opencode.example' && activityState.tiles[2].value === '30' && activityState.tiles[2].line.includes('3,000 tok') && activityState.tiles[2].line.includes('$0.20'), JSON.stringify(activityState.tiles));
-    expect('activity tiles: idle active endpoint has no tile but is in the active-endpoints table', !activityState.tiles.some((t) => t.label === 'Idle') && activityState.rows.some((r) => r[0] && r[0].includes('Idle · example.test')), JSON.stringify(activityState.rows));
+    expect('activity table: idle active endpoint appears in the active-endpoints table', activityState.rows.some((r) => r[0] && r[0].includes('Idle · example.test')), JSON.stringify(activityState.rows));
     expect('activity table: built-in quota rows show quota vendor and generic usage-only rows show a dash', activityState.rows.some((r) => r[0] && r[0].includes('CCD1 · api.commandcode.ai') && r[4] === 'CommandCode' && r[5] === '80') && activityState.rows.some((r) => r[0] && r[0].includes('Opencode · opencode.example') && r[4] === '—' && r[3] === 'Enabled · usage only' && r[5] === '30') && activityState.rows.some((r) => r[0] && r[0].includes('Joe AI · cc.joeai.live') && r[4] === '—' && r[5] === '622') && activityState.rows.some((r) => r[0] && r[0].includes('Codex · 70a80745bb07b663') && r[4] === 'Codex'), JSON.stringify(activityState.rows));
     expect('activity table: quota matrix keeps built-in 5h/weekly/monthly columns and pool rows', activityState.quotaHeaders[0] === 'Pool' && activityState.quotaHeaders.includes('Weekly') && activityState.quotaHeaders.includes('Monthly') && activityState.quotaHeaders.includes('5h'), JSON.stringify(activityState.quotaHeaders));
     expect('activity fixture: no page errors', activityPage.errs.length === 0, JSON.stringify(activityPage.errs));
@@ -1397,11 +1263,9 @@ function loadPlaywright() {
     const collisionState = await collisionPage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({ label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent, line: t.querySelector('.activity-line').textContent })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
-    expect('collisions: prototype/delimiter providers stay distinct and aggregate per provider', collisionState.tiles.length === 4 && collisionState.tiles.some((t) => t.label === 'Proto · p.example' && t.value === '1') && collisionState.tiles.some((t) => t.label === 'Constructor · c.example' && t.value === '2') && collisionState.tiles.some((t) => t.label === 'P Q · pq.example' && t.value === '20' && t.line.includes('2 accts')) && collisionState.tiles.some((t) => t.label === 'P · p.example' && t.value === '8'), JSON.stringify(collisionState.tiles));
     const pqRows = collisionState.rows.filter((r) => r[1] === 'P|Q');
     expect('collisions: delimiter provider rows remain separate in the table', pqRows.length === 2 && pqRows[0][5] === '4' && pqRows[1][5] === '16' && collisionState.rows.some((r) => r[1] === '__proto__' && r[5] === '1') && collisionState.rows.some((r) => r[1] === 'constructor' && r[5] === '2') && collisionState.rows.some((r) => r[1] === 'P' && r[5] === '8'), JSON.stringify(collisionState.rows));
     expect('collisions: no page errors', collisionPage.errs.length === 0, JSON.stringify(collisionPage.errs));
@@ -1415,13 +1279,11 @@ function loadPlaywright() {
       return {
         quotaTiles: Array.from(document.querySelectorAll('#quotaTiles .weekly')).map((t) => ({ label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent })),
         quotaPools: Array.from(document.querySelectorAll('#quotaWrap tbody tr')).map((tr) => tr.querySelector('th').textContent),
-        activityTiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({ label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
     expect('same-name hosts: generic groups render no quota tiles/pools in Release A', sameNameState.quotaTiles.length === 0 && sameNameState.quotaPools.length === 0, JSON.stringify({ tiles: sameNameState.quotaTiles, pools: sameNameState.quotaPools }));
     expect('same-name hosts: rows keep their own host metadata and are usage-only', sameNameState.rows.some((r) => r[0] === 'Same · a.example' && r[3] === 'Enabled · usage only' && r[4] === '—' && r[5] === '10') && sameNameState.rows.some((r) => r[0] === 'Same · b.example' && r[3] === 'Enabled · usage only' && r[4] === '—' && r[5] === '20'), JSON.stringify(sameNameState.rows));
-    expect('same-name hosts: usage-only activity tiles split by host, not display name', sameNameState.activityTiles.length === 4 && sameNameState.activityTiles.some((t) => t.label === 'Same · a.example' && t.value === '10') && sameNameState.activityTiles.some((t) => t.label === 'Same · b.example' && t.value === '20') && sameNameState.activityTiles.some((t) => t.label === 'Same · c.example' && t.value === '3') && sameNameState.activityTiles.some((t) => t.label === 'Same · d.example' && t.value === '4'), JSON.stringify(sameNameState.activityTiles));
     expect('same-name hosts: no page errors', sameNamePage.errs.length === 0, JSON.stringify(sameNamePage.errs));
     await sameNamePage.m.close();
 
@@ -1544,38 +1406,14 @@ function loadPlaywright() {
     const mixedAuthState = await mixedAuthPage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        activityTiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => {
-          const line = t.querySelector('.activity-line');
-          const cardRect = t.getBoundingClientRect();
-          return {
-            label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent,
-            suffix: t.querySelector('.window-suffix').textContent,
-            line: line.textContent, title: t.title, aria: t.getAttribute('aria-label'), role: t.getAttribute('role'),
-            scopeAttr: t.getAttribute('data-usage-scope'),
-            excludedAuths: t.getAttribute('data-excluded-quota-auths'),
-            excludedRequests: t.getAttribute('data-excluded-quota-requests'),
-            meter: !!t.querySelector('meter'),
-            lineFits: line.scrollWidth <= line.clientWidth + 1,
-            tileFits: t.scrollWidth <= t.clientWidth + 1,
-            cardWidth: cardRect.width
-          };
-        }),
-        scopeNotes: Array.from(document.querySelectorAll('#activityTiles .activity-scope-note')).map((n) => ({ text: n.textContent, role: n.getAttribute('role') })),
         quotaText: document.getElementById('quotaWrap').textContent,
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
-    const mixedTile = mixedAuthState.activityTiles[0] || {};
-    expect('mixed auths: usage-only tile includes only the 200 usage-only requests/1 account and declares its scope', mixedAuthState.activityTiles.length === 1 && mixedTile.label === 'CCPool · c.example' && mixedTile.value === '200' && mixedTile.meter === false && mixedTile.suffix === 'usage-only req' && mixedTile.scopeAttr === 'usage-only-credentials' && mixedTile.excludedAuths === '2' && mixedTile.excludedRequests === '100' && mixedTile.role === 'group' && mixedTile.tileFits && mixedTile.lineFits, JSON.stringify(mixedAuthState.activityTiles));
-    expect('mixed auths: tile line shows exact included usage-only tokens/cost, usage-only creds and points to Active endpoints table (never quota table)', /2,000 tok/.test(mixedTile.line) && /\$0\.40/.test(mixedTile.line) && /usage-only creds/.test(mixedTile.line) && /Active endpoints table/.test(mixedTile.line) && !/quota table/.test(mixedTile.line) && !/3,000 tok/.test(mixedTile.line) && !/\$1\.30/.test(mixedTile.line), JSON.stringify(mixedTile.line));
-    expect('mixed auths: title and accessible label disclose usage-only scope, excluded quota sibling counts/requests/tokens/cost, Active endpoints destination and pooled-quota-only matrix', /Usage-only credential activity/.test(mixedTile.title) && /200 requests/.test(mixedTile.title) && /2,000 tokens/.test(mixedTile.title) && /\$0\.40/.test(mixedTile.title) && /1 usage-only credential/.test(mixedTile.title) && /excludes 100 requests/.test(mixedTile.title) && /1,000 tokens/.test(mixedTile.title) && /\$0\.90/.test(mixedTile.title) && /2 quota-backed sibling auths/.test(mixedTile.title) && /per-credential activity\/request\/token\/cost in the Active endpoints table/.test(mixedTile.title) && /quota matrix shows pooled quota only/.test(mixedTile.title) && !/quota table/.test(mixedTile.title) && mixedTile.aria === mixedTile.title, JSON.stringify(mixedTile.title));
-    expect('mixed auths: visible mixed-auth scope note discloses excluded quota-backed sibling auth/request/token/cost scope and points to Active endpoints table with pooled-quota-only matrix', mixedAuthState.scopeNotes.length === 1 && mixedAuthState.scopeNotes[0].role === 'status' && /1 activity tile shows usage-only credential activity only/.test(mixedAuthState.scopeNotes[0].text) && /2 quota-backed sibling auths are excluded/.test(mixedAuthState.scopeNotes[0].text) && /100 requests/.test(mixedAuthState.scopeNotes[0].text) && /1,000 tokens/.test(mixedAuthState.scopeNotes[0].text) && /\$0\.90/.test(mixedAuthState.scopeNotes[0].text) && /per-credential activity\/request\/token\/cost in the Active endpoints table/.test(mixedAuthState.scopeNotes[0].text) && /quota matrix shows pooled quota only/.test(mixedAuthState.scopeNotes[0].text) && !/quota table/.test(mixedAuthState.scopeNotes[0].text), JSON.stringify(mixedAuthState.scopeNotes));
     expect('mixed auths: built-in CommandCode pool keeps both accounts but reports 1 Reporting', mixedAuthState.quotaText.includes('2 Accounts') && mixedAuthState.quotaText.includes('1 Reporting'), mixedAuthState.quotaText.slice(0, 240));
     expect('mixed auths: reporting auth is quota-backed, failed auth stays usage-only', mixedAuthState.rows.some((r) => r[0] === 'CCPool · c.example' && r[2] === fixtureAccountValue('acct-good') && r[3] === 'Enabled · quota' && r[4] === 'CommandCode' && r[5] === '100') && mixedAuthState.rows.some((r) => r[2] === fixtureAccountValue('acct-bad') && r[3] === 'Enabled · usage only' && r[4] === '—' && r[5] === '200'), JSON.stringify(mixedAuthState.rows));
-    expect('mixed auths: underdefined pricing marker/explanation on included usage-only visible line, title and accessible label', /\$0\.40\*/.test(mixedTile.line) && /pricing underdefined/.test(mixedTile.line) && /\$0\.40\* \(pricing underdefined; unpriced usage counted as \$0\)/.test(mixedTile.title) && /1 usage-only credential/.test(mixedTile.title) && /\$0\.90\* \(pricing underdefined; unpriced usage counted as \$0\)/.test(mixedTile.title) && mixedTile.aria === mixedTile.title, JSON.stringify(mixedTile));
-    expect('mixed auths: underdefined pricing marker/explanation on excluded quota-backed visible scope note, title and accessible label', mixedAuthState.scopeNotes.length === 1 && /excluded \(100 requests, 1,000 tokens, \$0\.90\* \(pricing underdefined; unpriced usage counted as \$0\)\)/.test(mixedAuthState.scopeNotes[0].text) && /\$0\.90\* \(pricing underdefined; unpriced usage counted as \$0\)/.test(mixedTile.title) && /\$0\.90\* \(pricing underdefined; unpriced usage counted as \$0\)/.test(mixedTile.aria), JSON.stringify({ scope: mixedAuthState.scopeNotes, title: mixedTile.title }));
     expect('mixed auths: Active endpoints cost cells keep underdefined * markers for excluded quota and included usage-only rows', mixedAuthState.rows.some((r) => r[2] === fixtureAccountValue('acct-good') && r[8] === '$0.90*') && mixedAuthState.rows.some((r) => r[2] === fixtureAccountValue('acct-bad') && r[8] === '$0.40*'), JSON.stringify(mixedAuthState.rows));
-    expect('mixed auths: idle zero-usage quota sibling counts in scope but stays cost-neutral (active underdefined subtotal/marker not erased)', mixedTile.excludedAuths === '2' && mixedTile.excludedRequests === '100' && /\$0\.40\* \(pricing underdefined\)/.test(mixedTile.line) && /\$0\.90\* \(pricing underdefined; unpriced usage counted as \$0\)/.test(mixedTile.title) && /\$0\.90\* \(pricing underdefined; unpriced usage counted as \$0\)/.test(mixedAuthState.scopeNotes[0].text) && !/cost unknown/.test(mixedTile.title) && !/cost unknown/.test(mixedAuthState.scopeNotes[0].text) && mixedAuthState.rows.length === 3 && mixedAuthState.rows.some((r) => r[2] === fixtureAccountValue('acct-idle') && r[3] === 'Enabled · quota' && r[4] === 'CommandCode' && r[5] === '0' && r[6] === '—' && r[7] === '0' && r[8] === '—'), JSON.stringify({ tile: mixedTile, scope: mixedAuthState.scopeNotes, rows: mixedAuthState.rows }));
+    expect('mixed auths: idle zero-usage quota sibling row renders as a quota row with dash cost', mixedAuthState.rows.length === 3 && mixedAuthState.rows.some((r) => r[2] === fixtureAccountValue('acct-idle') && r[3] === 'Enabled · quota' && r[4] === 'CommandCode' && r[5] === '0' && r[6] === '—' && r[7] === '0' && r[8] === '—'), JSON.stringify(mixedAuthState.rows));
     expect('mixed auths: no page errors', mixedAuthPage.errs.length === 0, JSON.stringify(mixedAuthPage.errs));
     await mixedAuthPage.m.close();
 
@@ -1586,8 +1424,6 @@ function loadPlaywright() {
     const missingUnavailableState = await missingUnavailablePage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        activityTiles: document.querySelectorAll('#activityTiles .activity').length,
-        activityUnavailableNotes: Array.from(document.querySelectorAll('#activityTiles .activity-unavailable-note')).map((n) => ({ text: n.textContent, role: n.getAttribute('role') })),
         endpointUnavailableNotes: Array.from(document.querySelectorAll('#endpointWrap .endpoint-unavailable-note')).map((n) => ({ text: n.textContent, role: n.getAttribute('role') })),
         truncationNotes: Array.from(document.querySelectorAll('#endpointWrap .endpoint-truncation-note')).map((n) => n.textContent),
         issues: document.getElementById('issuesWrap').textContent,
@@ -1596,7 +1432,7 @@ function loadPlaywright() {
         summaryTokens: document.getElementById('tokens').textContent
       };
     });
-    expect('unavailable missing history: activity area/table show availability warning, no zero activity tiles, and configured rows preserve labels/quota metadata', missingUnavailableState.activityTiles === 0 && missingUnavailableState.activityUnavailableNotes.length === 1 && missingUnavailableState.activityUnavailableNotes[0].role === 'status' && /unavailable/.test(missingUnavailableState.activityUnavailableNotes[0].text) && /unknown, not zero/.test(missingUnavailableState.activityUnavailableNotes[0].text) && missingUnavailableState.endpointUnavailableNotes.length === 1 && /unknown, not zero/.test(missingUnavailableState.endpointUnavailableNotes[0].text) && /EasyCPA request history is unavailable/.test(missingUnavailableState.issues) && /Endpoint activity is unavailable/.test(missingUnavailableState.issues) && missingUnavailableState.rows.length === 2 && missingUnavailableState.rows[0][0] === 'Idle generic · idle.example' && missingUnavailableState.rows[0][3] === 'Enabled · usage only' && missingUnavailableState.rows[0][4] === '—' && missingUnavailableState.rows[1][0] === 'Quota idle · quota.example' && missingUnavailableState.rows[1][3] === 'Enabled · quota' && missingUnavailableState.rows[1][4] === 'CommandCode', JSON.stringify(missingUnavailableState));
+    expect('unavailable missing history: endpoint table shows availability warning and configured rows preserve labels/quota metadata', missingUnavailableState.endpointUnavailableNotes.length === 1 && /unknown, not zero/.test(missingUnavailableState.endpointUnavailableNotes[0].text) && /EasyCPA request history is unavailable/.test(missingUnavailableState.issues) && /Endpoint activity is unavailable/.test(missingUnavailableState.issues) && missingUnavailableState.rows.length === 2 && missingUnavailableState.rows[0][0] === 'Idle generic · idle.example' && missingUnavailableState.rows[0][3] === 'Enabled · usage only' && missingUnavailableState.rows[0][4] === '—' && missingUnavailableState.rows[1][0] === 'Quota idle · quota.example' && missingUnavailableState.rows[1][3] === 'Enabled · quota' && missingUnavailableState.rows[1][4] === 'CommandCode', JSON.stringify(missingUnavailableState));
     expect('unavailable missing history: request/success/token/cost table metrics render as — instead of misleading zero', missingUnavailableState.rows.every((r) => r[5] === '—' && r[6] === '—' && r[7] === '—' && r[8] === '—') && missingUnavailableState.summaryRequests !== '0' && missingUnavailableState.summaryTokens !== '0', JSON.stringify(missingUnavailableState));
     expect('unavailable missing history: no page errors', missingUnavailablePage.errs.length === 0, JSON.stringify(missingUnavailablePage.errs));
     await missingUnavailablePage.m.close();
@@ -1605,8 +1441,6 @@ function loadPlaywright() {
     const overlayUnavailableState = await overlayUnavailablePage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        activityTiles: document.querySelectorAll('#activityTiles .activity').length,
-        activityUnavailableNotes: Array.from(document.querySelectorAll('#activityTiles .activity-unavailable-note')).map((n) => ({ text: n.textContent, role: n.getAttribute('role') })),
         endpointUnavailableNotes: Array.from(document.querySelectorAll('#endpointWrap .endpoint-unavailable-note')).map((n) => ({ text: n.textContent, role: n.getAttribute('role') })),
         truncationNotes: Array.from(document.querySelectorAll('#endpointWrap .endpoint-truncation-note')).map((n) => n.textContent),
         issues: document.getElementById('issuesWrap').textContent,
@@ -1618,7 +1452,7 @@ function loadPlaywright() {
         summaryTokens: document.getElementById('tokens').textContent
       };
     });
-    expect('unavailable overlay timeout: nonzero summary/accounts/models/quota and truncation survive while zero endpoints render as unknown —', Number(overlayUnavailableState.summaryRequests.replace(/,/g, '')) === FIXTURE.summary.requests && Number(overlayUnavailableState.summaryTokens.replace(/,/g, '')) === FIXTURE.summary.total_tokens && overlayUnavailableState.accountsText.includes(fixtureAccountValue('acct-example')) && /example-model/.test(overlayUnavailableState.modelsText) && /CommandCode/.test(overlayUnavailableState.quotaText) && /Endpoint activity is unavailable/.test(overlayUnavailableState.issues) && overlayUnavailableState.activityTiles === 0 && overlayUnavailableState.activityUnavailableNotes.length === 1 && overlayUnavailableState.endpointUnavailableNotes.length === 1 && overlayUnavailableState.truncationNotes.length === 1 && /Showing 2 active endpoint rows; 4 rows omitted \(truncated\)/.test(overlayUnavailableState.truncationNotes[0]) && overlayUnavailableState.rows.length === 2 && overlayUnavailableState.rows.every((r) => r[5] === '—' && r[6] === '—' && r[7] === '—' && r[8] === '—'), JSON.stringify(overlayUnavailableState));
+    expect('unavailable overlay timeout: nonzero summary/accounts/models/quota and truncation survive while zero endpoints render as unknown —', Number(overlayUnavailableState.summaryRequests.replace(/,/g, '')) === FIXTURE.summary.requests && Number(overlayUnavailableState.summaryTokens.replace(/,/g, '')) === FIXTURE.summary.total_tokens && overlayUnavailableState.accountsText.includes(fixtureAccountValue('acct-example')) && /example-model/.test(overlayUnavailableState.modelsText) && /CommandCode/.test(overlayUnavailableState.quotaText) && /Endpoint activity is unavailable/.test(overlayUnavailableState.issues) && overlayUnavailableState.endpointUnavailableNotes.length === 1 && overlayUnavailableState.truncationNotes.length === 1 && /Showing 2 active endpoint rows; 4 rows omitted \(truncated\)/.test(overlayUnavailableState.truncationNotes[0]) && overlayUnavailableState.rows.length === 2 && overlayUnavailableState.rows.every((r) => r[5] === '—' && r[6] === '—' && r[7] === '—' && r[8] === '—'), JSON.stringify(overlayUnavailableState));
     expect('unavailable overlay timeout: no page errors', overlayUnavailablePage.errs.length === 0, JSON.stringify(overlayUnavailablePage.errs));
     await overlayUnavailablePage.m.close();
 
@@ -1626,84 +1460,30 @@ function loadPlaywright() {
     const healthyIdleState = await healthyIdlePage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        activityTiles: document.querySelectorAll('#activityTiles .activity').length,
-        activityUnavailableNotes: document.querySelectorAll('#activityTiles .activity-unavailable-note').length,
         endpointUnavailableNotes: document.querySelectorAll('#endpointWrap .endpoint-unavailable-note').length,
         truncationNotes: document.querySelectorAll('#endpointWrap .endpoint-truncation-note').length,
         issues: document.getElementById('issuesWrap').textContent,
         rows: tables.length ? Array.from(tables[tables.length - 1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
-    expect('healthy idle endpoint (overlay succeeded): normal numeric zero/idle rendering, no unavailable notes/warnings, unchanged summary', healthyIdleState.rows.length === 1 && healthyIdleState.rows[0][0] === 'Healthy Idle · healthy.example' && healthyIdleState.rows[0][3] === 'Enabled · usage only' && healthyIdleState.rows[0][4] === '—' && healthyIdleState.rows[0][5] === '0' && healthyIdleState.rows[0][6] === '—' && healthyIdleState.rows[0][7] === '0' && healthyIdleState.rows[0][8] === '—' && healthyIdleState.activityUnavailableNotes === 0 && healthyIdleState.endpointUnavailableNotes === 0 && healthyIdleState.truncationNotes === 0 && healthyIdleState.activityTiles === 0 && !/unavailable/i.test(healthyIdleState.issues), JSON.stringify(healthyIdleState));
+    expect('healthy idle endpoint (overlay succeeded): normal numeric zero/idle rendering, no unavailable notes/warnings, unchanged summary', healthyIdleState.rows.length === 1 && healthyIdleState.rows[0][0] === 'Healthy Idle · healthy.example' && healthyIdleState.rows[0][3] === 'Enabled · usage only' && healthyIdleState.rows[0][4] === '—' && healthyIdleState.rows[0][5] === '0' && healthyIdleState.rows[0][6] === '—' && healthyIdleState.rows[0][7] === '0' && healthyIdleState.rows[0][8] === '—' && healthyIdleState.endpointUnavailableNotes === 0 && healthyIdleState.truncationNotes === 0 && !/unavailable/i.test(healthyIdleState.issues), JSON.stringify(healthyIdleState));
     expect('healthy idle endpoint: no page errors', healthyIdlePage.errs.length === 0, JSON.stringify(healthyIdlePage.errs));
     await healthyIdlePage.m.close();
-
-    // Ordinary non-mixed underpriced activity cards must show the warning
-    // and pricing explanation without hover, wrapping inside auto-height cards
-    // at narrow two-column width instead of clipping a fixed-height footer.
-    const underdefPage = await loadPage(390, UNDERDEFINED_ACTIVITY_FIXTURE);
-    const underdefState = await underdefPage.m.evaluate(() => {
-      const grid = document.getElementById('activityTiles');
-      const gridRect = grid.getBoundingClientRect();
-      const cards = Array.from(grid.querySelectorAll('.activity')).map((card) => {
-        const line = card.querySelector('.activity-line');
-        const lr = line.getBoundingClientRect();
-        const cr = card.getBoundingClientRect();
-        const lineStyle = getComputedStyle(line);
-        const cardStyle = getComputedStyle(card);
-        const hit = document.elementFromPoint(lr.left + Math.min(lr.width / 2, 40), lr.top + lr.height / 2);
-        return {
-          lineText: line.textContent,
-          title: card.title,
-          aria: card.getAttribute('aria-label'),
-          lineWhiteSpace: lineStyle.whiteSpace,
-          lineOverflow: lineStyle.overflow,
-          lineOverflowWrap: lineStyle.overflowWrap,
-          cardOverflow: cardStyle.overflow,
-          cardHeight: cr.height,
-          cardRect: { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom, width: cr.width, height: cr.height },
-          lineRect: { left: lr.left, top: lr.top, right: lr.right, bottom: lr.bottom, width: lr.width, height: lr.height },
-          lineInsideCard: lr.left >= cr.left - 1 && lr.right <= cr.right + 1 && lr.top >= cr.top - 1 && lr.bottom <= cr.bottom + 1,
-          cardInsideGrid: cr.left >= gridRect.left - 1 && cr.right <= gridRect.right + 1 && cr.top >= gridRect.top - 1 && cr.bottom <= gridRect.bottom + 1,
-          lineInsideGrid: lr.left >= gridRect.left - 1 && lr.right <= gridRect.right + 1 && lr.top >= gridRect.top - 1 && lr.bottom <= gridRect.bottom + 1,
-          lineNotClipped: line.scrollWidth <= line.clientWidth + 1 && line.scrollHeight <= line.clientHeight + 1,
-          cardNotClipped: card.scrollWidth <= card.clientWidth + 1 && card.scrollHeight <= card.clientHeight + 1,
-          lineHit: !!hit && (line === hit || line.contains(hit)),
-        };
-      });
-      return {
-        cardCount: cards.length,
-        gridRect: { left: gridRect.left, top: gridRect.top, right: gridRect.right, bottom: gridRect.bottom, width: gridRect.width, height: gridRect.height },
-        gridColumns: getComputedStyle(grid).gridTemplateColumns,
-        gridNoHorizontalOverflow: grid.scrollWidth <= grid.clientWidth + 1,
-        cards,
-      };
-    });
-    expect('ordinary underpriced activity cards: narrow two-column layout shows warning marker and explanation visibly inside auto-height card/grid bounds', underdefState.cardCount === 2 && underdefState.gridColumns.trim().split(/\s+/).length === 2 && underdefState.gridNoHorizontalOverflow && underdefState.cards.every((c) => /\$0\.(40|20)\*/.test(c.lineText) && /\(pricing underdefined\)/.test(c.lineText) && /\(pricing underdefined; unpriced usage counted as \$0\)/.test(c.title) && c.aria === c.title && c.lineInsideCard && c.cardInsideGrid && c.lineInsideGrid && c.lineNotClipped && c.cardNotClipped && c.lineHit && c.cardHeight > 54 && c.lineWhiteSpace === 'normal' && c.lineOverflow === 'visible' && c.lineOverflowWrap === 'anywhere' && c.cardOverflow === 'visible') && Math.abs(underdefState.cards[0].cardRect.top - underdefState.cards[1].cardRect.top) <= 1 && underdefState.cards[1].cardRect.left > underdefState.cards[0].cardRect.right, JSON.stringify(underdefState));
-    expect('ordinary underpriced activity cards: no page errors', underdefPage.errs.length === 0, JSON.stringify(underdefPage.errs));
-    await underdefPage.m.close();
 
     const sameHostPage = await loadPage(390, SAME_HOST_ENDPOINT_FIXTURE);
     const sameHostState = await sameHostPage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        activityTiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({
-          label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent,
-          line: t.querySelector('.activity-line').textContent, title: t.title
-        })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
-    const sameHostValues = sameHostState.activityTiles.map((t) => t.value).sort();
     const sameHostLabels = ['Same · same.example · ep-3073eb440ac741f40000000000000000', 'Same · same.example · ep-6cafadf9de1224eb0000000000000000', 'Same · same.example · ep-261de182e58ec36c0000000000000000', 'Same · same.example · ep-1e4a3f1fcd6341650000000000000000'];
-    const sameHostLabelSet = sameHostState.activityTiles.map((t) => t.label).sort();
     const sameHostSortedLabels = sameHostLabels.slice().sort();
-    expect('same-host endpoints: opaque endpoint_id + full-base opaque discriminator split same name/provider/host into four unmerged tiles', sameHostState.activityTiles.length === 4 && JSON.stringify(sameHostLabelSet) === JSON.stringify(sameHostSortedLabels) && JSON.stringify(sameHostValues) === JSON.stringify(['11', '13', '5', '7']) && sameHostState.activityTiles.some((t) => t.label === sameHostLabels[0] && t.value === '5' && t.line.includes('500 tok') && t.line.includes('$1.50')) && sameHostState.activityTiles.some((t) => t.label === sameHostLabels[1] && t.value === '7' && t.line.includes('700 tok') && t.line.includes('$2.50')) && sameHostState.activityTiles.some((t) => t.label === sameHostLabels[2] && t.value === '11' && t.line.includes('1,100 tok') && t.line.includes('$3.00')) && sameHostState.activityTiles.some((t) => t.label === sameHostLabels[3] && t.value === '13' && t.line.includes('1,300 tok') && t.line.includes('$4.00')), JSON.stringify(sameHostState.activityTiles));
     const sameHostRowsByLabel = {};
     sameHostState.rows.forEach((r) => { sameHostRowsByLabel[r[0]] = r; });
-    expect('same-host endpoints: every activity tile label matches its Active endpoints table row via the same credential-free discriminator', sameHostLabels.every((label) => !!sameHostRowsByLabel[label] && sameHostState.activityTiles.some((t) => t.label === label) && sameHostRowsByLabel[label][1] === 'openai-compatible-same' && sameHostRowsByLabel[label][3] === 'Enabled · usage only' && sameHostRowsByLabel[label][4] === '—'), JSON.stringify({ tiles: sameHostState.activityTiles.map((t) => t.label), rows: sameHostState.rows.map((r) => r[0]) }));
+    expect('same-host endpoints: every Active endpoints table row keeps provider/status/quota metadata', sameHostLabels.every((label) => !!sameHostRowsByLabel[label] && sameHostRowsByLabel[label][1] === 'openai-compatible-same' && sameHostRowsByLabel[label][3] === 'Enabled · usage only' && sameHostRowsByLabel[label][4] === '—'), JSON.stringify(sameHostState.rows));
     expect('same-host endpoints: active rows stay separate with unmerged requests/tokens/cost and matching accounts', sameHostState.rows.length === 4 && sameHostRowsByLabel[sameHostLabels[0]][2] === fixtureAccountValue('acct-port-a') && sameHostRowsByLabel[sameHostLabels[0]][5] === '5' && sameHostRowsByLabel[sameHostLabels[0]][7] === '500' && sameHostRowsByLabel[sameHostLabels[0]][8] === '$1.50' && sameHostRowsByLabel[sameHostLabels[1]][2] === fixtureAccountValue('acct-port-b') && sameHostRowsByLabel[sameHostLabels[1]][5] === '7' && sameHostRowsByLabel[sameHostLabels[1]][7] === '700' && sameHostRowsByLabel[sameHostLabels[1]][8] === '$2.50' && sameHostRowsByLabel[sameHostLabels[2]][2] === fixtureAccountValue('acct-path-a') && sameHostRowsByLabel[sameHostLabels[2]][5] === '11' && sameHostRowsByLabel[sameHostLabels[2]][7] === '1,100' && sameHostRowsByLabel[sameHostLabels[2]][8] === '$3.00' && sameHostRowsByLabel[sameHostLabels[3]][2] === fixtureAccountValue('acct-path-b') && sameHostRowsByLabel[sameHostLabels[3]][5] === '13' && sameHostRowsByLabel[sameHostLabels[3]][7] === '1,300' && sameHostRowsByLabel[sameHostLabels[3]][8] === '$4.00', JSON.stringify(sameHostState.rows));
-    expect('same-host endpoints: no duplicate labels, only opaque ep- hash discriminators and no raw path/credential text in labels', new Set(sameHostLabelSet).size === 4 && sameHostState.activityTiles.every((t) => / · ep-[0-9a-f]{32}$/.test(t.label) && !/same-port-|same-path-|port-8000|port-9000|path-a|path-b/.test(t.label.replace('same.example', ''))) && sameHostState.rows.every((r) => / · ep-[0-9a-f]{32}$/.test(r[0]) && !/same-port-|same-path-|port-8000|port-9000|path-a|path-b/.test(r[0].replace('same.example', ''))), JSON.stringify({ tiles: sameHostState.activityTiles.map((t) => t.label), rows: sameHostState.rows.map((r) => r[0]) }));
+    expect('same-host endpoints: table rows have no duplicate labels, only opaque ep- hash discriminators and no raw path/credential text', new Set(sameHostState.rows.map((r) => r[0])).size === 4 && sameHostState.rows.every((r) => / · ep-[0-9a-f]{32}$/.test(r[0]) && !/same-port-|same-path-|port-8000|port-9000|path-a|path-b/.test(r[0].replace('same.example', ''))), JSON.stringify(sameHostState.rows));
     expect('same-host endpoints: no page errors', sameHostPage.errs.length === 0, JSON.stringify(sameHostPage.errs));
     await sameHostPage.m.close();
 
@@ -1713,18 +1493,13 @@ function loadPlaywright() {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
         pageText: document.body.textContent,
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({
-          label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent,
-          line: t.querySelector('.activity-line').textContent
-        })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
     const stdRowsByLabel = {};
     stdState.rows.forEach((r) => { stdRowsByLabel[r[0]] = r; });
-    expect('standard-path collision: distinct backend labels are used verbatim by tiles and Active endpoints rows', stdState.tiles.length === 2 && stdState.rows.length === 2 && JSON.stringify(stdState.tiles.map((t) => t.label).sort()) === JSON.stringify(STANDARD_COLLISION_LABELS.slice().sort()) && STANDARD_COLLISION_LABELS.every((label) => !!stdRowsByLabel[label] && stdState.tiles.some((t) => t.label === label)), JSON.stringify({ tiles: stdState.tiles, rows: stdState.rows }));
-    const stdLabelText = stdState.tiles.map((t) => t.label + ' ' + t.line).join(' ') + ' ' + Object.keys(stdRowsByLabel).join(' ');
-    expect('standard-path collision: totals stay separate and labels expose no raw /v1 or /provider/v1 path text', stdRowsByLabel[STANDARD_COLLISION_LABELS[0]][5] === '9' && stdRowsByLabel[STANDARD_COLLISION_LABELS[0]][7] === '900' && stdRowsByLabel[STANDARD_COLLISION_LABELS[0]][8] === '$1.25' && stdRowsByLabel[STANDARD_COLLISION_LABELS[1]][5] === '17' && stdRowsByLabel[STANDARD_COLLISION_LABELS[1]][7] === '1,700' && stdRowsByLabel[STANDARD_COLLISION_LABELS[1]][8] === '$2.50' && !stdLabelText.includes('/v1') && !stdLabelText.includes('/provider/v1'), JSON.stringify({ tiles: stdState.tiles, rows: stdState.rows }));
+    expect('standard-path collision: distinct backend labels are used verbatim by Active endpoints rows', stdState.rows.length === 2 && JSON.stringify(stdState.rows.map((r) => r[0]).sort()) === JSON.stringify(STANDARD_COLLISION_LABELS.slice().sort()) && STANDARD_COLLISION_LABELS.every((label) => !!stdRowsByLabel[label]), JSON.stringify(stdState.rows));
+    expect('standard-path collision: totals stay separate and labels expose no raw /v1 or /provider/v1 path text', stdRowsByLabel[STANDARD_COLLISION_LABELS[0]][5] === '9' && stdRowsByLabel[STANDARD_COLLISION_LABELS[0]][7] === '900' && stdRowsByLabel[STANDARD_COLLISION_LABELS[0]][8] === '$1.25' && stdRowsByLabel[STANDARD_COLLISION_LABELS[1]][5] === '17' && stdRowsByLabel[STANDARD_COLLISION_LABELS[1]][7] === '1,700' && stdRowsByLabel[STANDARD_COLLISION_LABELS[1]][8] === '$2.50' && !stdState.rows.some((r) => /\/v1|\/provider\/v1/.test(r[0])), JSON.stringify(stdState.rows));
     expect('standard-path collision: no page errors', stdPage.errs.length === 0, JSON.stringify(stdPage.errs));
     await stdPage.m.close();
 
@@ -1734,15 +1509,14 @@ function loadPlaywright() {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
         payload: JSON.stringify(window.__dashboardPayload || {}),
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({ label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent, disc: t.getAttribute('data-endpoint-discriminator') })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : [],
         credentials: Array.from(document.querySelectorAll('#endpointWrap table')).length ? Array.from(tables[1].tBodies[0].rows).map((tr) => tr.children[2].textContent) : []
       };
     });
     const codexHistoryRowsByLabel = {};
     codexHistoryState.rows.forEach((r) => { codexHistoryRowsByLabel[r[0]] = r; });
-    expect('codex/Codex combined labels: distinct backend suffixed labels render identically in tiles and table rows', codexHistoryState.tiles.length === 2 && codexHistoryState.rows.length === 2 && JSON.stringify(codexHistoryState.tiles.map((t) => t.label).sort()) === JSON.stringify(CODEX_HISTORY_LABELS.slice().sort()) && CODEX_HISTORY_LABELS.every((label) => !!codexHistoryRowsByLabel[label] && codexHistoryState.tiles.some((t) => t.label === label && t.disc === label.slice(label.lastIndexOf(' · ') + 3))), JSON.stringify({ tiles: codexHistoryState.tiles, rows: codexHistoryState.rows }));
-    expect('codex/Codex combined labels: totals stay separate and no raw auth_index is used', codexHistoryState.tiles.some((t) => t.label === CODEX_HISTORY_LABELS[0] && t.value === '3') && codexHistoryState.tiles.some((t) => t.label === CODEX_HISTORY_LABELS[1] && t.value === '7') && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[0]][5] === '3' && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[0]][7] === '330' && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[1]][5] === '7' && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[1]][7] === '770' && CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity.length === 2 && CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity.every((e) => /^cred-[0-9a-f]{32}$/.test(e.credential_id) && !Object.prototype.hasOwnProperty.call(e, 'auth_index')) && CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity[0].credential_id !== CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity[1].credential_id && !JSON.stringify(codexHistoryState).includes('auth_index'), JSON.stringify(codexHistoryState));
+    expect('codex/Codex combined labels: distinct backend suffixed labels render in table rows', codexHistoryState.rows.length === 2 && JSON.stringify(codexHistoryState.rows.map((r) => r[0]).sort()) === JSON.stringify(CODEX_HISTORY_LABELS.slice().sort()) && CODEX_HISTORY_LABELS.every((label) => !!codexHistoryRowsByLabel[label]), JSON.stringify(codexHistoryState.rows));
+    expect('codex/Codex combined labels: totals stay separate and no raw auth_index is used', codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[0]][5] === '3' && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[0]][7] === '330' && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[1]][5] === '7' && codexHistoryRowsByLabel[CODEX_HISTORY_LABELS[1]][7] === '770' && CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity.length === 2 && CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity.every((e) => /^cred-[0-9a-f]{32}$/.test(e.credential_id) && !Object.prototype.hasOwnProperty.call(e, 'auth_index')) && CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity[0].credential_id !== CODEX_HISTORY_LABEL_FIXTURE.endpoint_activity[1].credential_id && !JSON.stringify(codexHistoryState).includes('auth_index'), JSON.stringify(codexHistoryState));
     expect('codex/Codex combined labels: no page errors', codexHistoryPage.errs.length === 0, JSON.stringify(codexHistoryPage.errs));
     await codexHistoryPage.m.close();
 
@@ -1750,12 +1524,10 @@ function loadPlaywright() {
     const poolCanonicalState = await poolCanonicalPage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({ label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : [],
         credentials: Array.from(document.querySelectorAll('#endpointWrap table')).length ? Array.from(tables[1].tBodies[0].rows).map((tr) => tr.children[2].textContent) : []
       };
     });
-    expect('Pool/pool canonical identity: one shared canonical label and one aggregated activity tile', poolCanonicalState.tiles.length === 1 && poolCanonicalState.tiles[0].label === 'Pool · pool.example' && poolCanonicalState.tiles[0].value === '300', JSON.stringify(poolCanonicalState.tiles));
     expect('Pool/pool canonical identity: both table rows consume the exact tile label with separate totals and keyed accounts', poolCanonicalState.rows.length === 2 && poolCanonicalState.rows.every((r) => r[0] === 'Pool · pool.example') && poolCanonicalState.rows[0][5] === '100' && poolCanonicalState.rows[1][5] === '200' && poolCanonicalState.rows[0][7] === '1,100' && poolCanonicalState.rows[1][7] === '2,200' && poolCanonicalState.rows[0][2] === fixtureAccountValue('acct-pool-a') && poolCanonicalState.rows[1][2] === fixtureAccountValue('acct-pool-b'), JSON.stringify(poolCanonicalState));
     expect('Pool/pool canonical identity: fixture credential_ids are distinct keyed opaque IDs, never raw auth_index', POOL_CANONICAL_FIXTURE.endpoint_activity.length === 2 && POOL_CANONICAL_FIXTURE.endpoint_activity.every((e) => /^cred-[0-9a-f]{32}$/.test(e.credential_id) && !Object.prototype.hasOwnProperty.call(e, 'auth_index')) && POOL_CANONICAL_FIXTURE.endpoint_activity[0].credential_id !== POOL_CANONICAL_FIXTURE.endpoint_activity[1].credential_id, JSON.stringify(POOL_CANONICAL_FIXTURE.endpoint_activity));
     expect('Pool/pool canonical identity: no raw auth_index in payload or page', !JSON.stringify(poolCanonicalState).includes('auth_index'), JSON.stringify(poolCanonicalState));
@@ -1768,14 +1540,12 @@ function loadPlaywright() {
       const rowNodes = tables[1] ? Array.from(tables[1].tBodies[0].rows) : [];
       return {
         pageText: Array.from(document.querySelectorAll('#summary, .section')).map((n) => n.textContent).join(' '),
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({ label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent })),
         rows: rowNodes.map((tr) => Array.from(tr.children).map((td) => td.textContent)),
-        activityText: Array.from(document.querySelectorAll('#activityTiles .activity')).map((n) => n.textContent).join(' ') + ' ' + (tables[1] ? tables[1].textContent : ''),
+        activityText: (tables[1] ? tables[1].textContent : ''),
         endpointIds: fx.endpoint_activity.map((e) => e.endpoint_id),
       };
     }, POOL_HOST_CASE_FIXTURE);
-    expect('Pool host-case canonical identity: one shared lowercase-host label and one aggregated activity tile', poolHostCaseState.tiles.length === 1 && poolHostCaseState.tiles[0].label === 'Pool · pool.example' && poolHostCaseState.tiles[0].value === '330', JSON.stringify(poolHostCaseState.tiles));
-    expect('Pool host-case canonical identity: tile label exactly matches both table row labels with separate per-credential totals', poolHostCaseState.rows.length === 2 && poolHostCaseState.rows.every((r) => r[0] === poolHostCaseState.tiles[0].label) && poolHostCaseState.rows[0][5] === '110' && poolHostCaseState.rows[1][5] === '220' && poolHostCaseState.rows[0][7] === '11,000' && poolHostCaseState.rows[1][7] === '22,000' && poolHostCaseState.rows[0][2] === fixtureAccountValue('acct-host-case-a') && poolHostCaseState.rows[1][2] === fixtureAccountValue('acct-host-case-b'), JSON.stringify(poolHostCaseState));
+    expect('Pool host-case canonical identity: tile label exactly matches both table row labels with separate per-credential totals', poolHostCaseState.rows.length === 2 && poolHostCaseState.rows.every((r) => r[0] === 'Pool · pool.example') && poolHostCaseState.rows[0][5] === '110' && poolHostCaseState.rows[1][5] === '220' && poolHostCaseState.rows[0][7] === '11,000' && poolHostCaseState.rows[1][7] === '22,000' && poolHostCaseState.rows[0][2] === fixtureAccountValue('acct-host-case-a') && poolHostCaseState.rows[1][2] === fixtureAccountValue('acct-host-case-b'), JSON.stringify(poolHostCaseState));
     expect('Pool host-case canonical identity: endpoint IDs match, credentials are distinct keyed IDs, no raw host casing/path/secret/auth_index appears', poolHostCaseState.endpointIds.length === 2 && poolHostCaseState.endpointIds.every((id) => id === 'ep-88888888888888888888888888888888') && POOL_HOST_CASE_FIXTURE.endpoint_activity.length === 2 && POOL_HOST_CASE_FIXTURE.endpoint_activity.every((e) => /^cred-[0-9a-f]{32}$/.test(e.credential_id) && !Object.prototype.hasOwnProperty.call(e, 'auth_index')) && POOL_HOST_CASE_FIXTURE.endpoint_activity[0].host === 'Pool.Example' && POOL_HOST_CASE_FIXTURE.endpoint_activity[1].host === 'pool.example' && POOL_HOST_CASE_FIXTURE.endpoint_activity[0].credential_id !== POOL_HOST_CASE_FIXTURE.endpoint_activity[1].credential_id && !JSON.stringify(poolHostCaseState).includes('Pool.Example') && !JSON.stringify(poolHostCaseState).includes('auth_index') && !poolHostCaseState.activityText.includes('https://') && !poolHostCaseState.activityText.includes('/v1') && !poolHostCaseState.activityText.includes('secret'), JSON.stringify(poolHostCaseState));
     expect('Pool host-case canonical identity: no page errors', poolHostCasePage.errs.length === 0, JSON.stringify(poolHostCasePage.errs));
     await poolHostCasePage.m.close();
@@ -1810,20 +1580,9 @@ function loadPlaywright() {
         };
       }
       const tables = document.querySelectorAll('#endpointWrap table');
-      const tileNodes = Array.from(document.querySelectorAll('#activityTiles .activity'));
       const rowNodes = tables[1] ? Array.from(tables[1].tBodies[0].rows) : [];
       return {
         viewport: { w: window.innerWidth, h: window.innerHeight },
-        tiles: tileNodes.map((t) => {
-          const label = t.querySelector('.label');
-          const disc = t.getAttribute('data-endpoint-discriminator') || '';
-          return {
-            text: label.textContent, disc, labelWhiteSpace: getComputedStyle(label).whiteSpace,
-            labelInBox: suffixInfo(label, label.textContent, t),
-            discInBox: suffixInfo(label, disc, t),
-            fits: t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1
-          };
-        }),
         rows: rowNodes.map((tr) => {
           const cell = tr.children[0];
           const disc = cell.getAttribute('data-endpoint-discriminator') || '';
@@ -1835,12 +1594,9 @@ function loadPlaywright() {
         })
       };
     });
-    const narrowTileDiscs = narrowDiscState.tiles.map((t) => t.disc);
     const narrowRowDiscs = narrowDiscState.rows.map((r) => r.disc);
-    expect('narrow visibility: two distinct opaque suffixes render in tiles and table rows at 320px', narrowDiscState.tiles.length === 2 && narrowDiscState.rows.length === 2 && narrowTileDiscs.every((d) => /^ep-[0-9a-f]{32}$/.test(d)) && JSON.stringify(narrowTileDiscs.slice().sort()) === JSON.stringify(narrowRowDiscs.slice().sort()) && new Set(narrowTileDiscs).size === 2, JSON.stringify(narrowDiscState));
-    expect('narrow visibility: discriminator suffix is visibly inside every tile bounding box without ellipsis clipping', narrowDiscState.tiles.every((t) => t.labelInBox.found && t.labelInBox.inside && t.discInBox.found && t.discInBox.inside && t.fits && t.labelWhiteSpace !== 'nowrap'), JSON.stringify(narrowDiscState.tiles));
+    expect('narrow visibility: two distinct opaque suffixes render in table rows at 320px', narrowDiscState.rows.length === 2 && narrowRowDiscs.every((d) => /^ep-[0-9a-f]{32}$/.test(d)) && new Set(narrowRowDiscs).size === 2, JSON.stringify(narrowDiscState.rows));
     expect('narrow visibility: discriminator suffix is visibly inside every Active endpoints row/cell bounding box', narrowDiscState.rows.every((r) => r.labelInBox.found && r.labelInBox.inside && r.discInBox.found && r.discInBox.inside), JSON.stringify(narrowDiscState.rows));
-    expect('narrow visibility: tile labels exactly match the table row labels', narrowDiscState.tiles.every((t) => narrowDiscState.rows.some((r) => r.text === t.text)), JSON.stringify({ tiles: narrowDiscState.tiles.map((t) => t.text), rows: narrowDiscState.rows.map((r) => r.text) }));
     expect('narrow visibility: no page errors', narrowDiscPage.errs.length === 0, JSON.stringify(narrowDiscPage.errs));
     await narrowDiscPage.m.close();
 
@@ -1850,10 +1606,6 @@ function loadPlaywright() {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
         pageText: document.body.textContent,
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({
-          label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent,
-          line: t.querySelector('.activity-line').textContent, title: t.title
-        })),
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
@@ -1867,183 +1619,20 @@ function loadPlaywright() {
     const fixturePayload = JSON.stringify(DISCRIMINATOR_SECRET_FIXTURE) + JSON.stringify(discriminatorState);
     const secretDiscriminators = secretLabels.map((label) => label.slice(label.lastIndexOf(' · ') + 3));
     const secretProviders = ['openai-compatible-secret', 'openai-compatible-samepaths', 'openai-compatible-samepaths'];
-    expect('secret-path endpoints: only opaque ep- hash labels render (dummy secret path/raw paths absent from fixture payload, endpoint JSON and DOM text)', secretDiscriminators.every((id) => /^ep-[0-9a-f]{32}$/.test(id) && fixturePayload.includes(id)) && secretLabels.every((label) => discriminatorState.tiles.some((t) => t.label === label) && !!secretRowsByLabel[label]) && !fixturePayload.includes(DISCRIMINATOR_SECRET_RAW_PATH) && !fixturePayload.includes('sk-dum') && !fixturePayload.includes('/provider/v1') && !fixturePayload.includes('/foo/bar') && !fixturePayload.includes('/foo-bar') && !discriminatorState.pageText.includes(DISCRIMINATOR_SECRET_RAW_PATH) && !discriminatorState.pageText.includes('sk-dum') && !discriminatorState.pageText.includes('/foo/bar') && !discriminatorState.pageText.includes('/foo-bar'), JSON.stringify({ labels: secretLabels, discriminators: secretDiscriminators, payloadContainsSecret: fixturePayload.includes('sk-dum'), tiles: discriminatorState.tiles }));
-    expect('secret-path endpoints: opaque discriminator is present, distinct and identical between every tile and Active endpoints row', discriminatorState.tiles.length === 3 && discriminatorState.rows.length === 3 && new Set(discriminatorState.tiles.map((t) => t.label)).size === 3 && new Set(secretDiscriminators).size === 3 && secretLabels.every((label, i) => discriminatorState.tiles.some((t) => t.label === label) && secretRowsByLabel[label][0] === label && secretRowsByLabel[label][1] === secretProviders[i] && secretRowsByLabel[label][3] === 'Enabled · usage only' && secretRowsByLabel[label][4] === '—'), JSON.stringify({ tiles: discriminatorState.tiles.map((t) => ({ label: t.label, title: t.title })), rows: discriminatorState.rows.map((r) => r[0]) }));
-    expect('secret-path endpoints: normalize-similar raw paths (/foo/bar vs /foo-bar) stay separate with distinct opaque labels and separate requests/tokens/cost', secretRowsByLabel[secretLabels[1]][2] === fixtureAccountValue('acct-slash') && secretRowsByLabel[secretLabels[1]][5] === '17' && secretRowsByLabel[secretLabels[1]][7] === '1,700' && secretRowsByLabel[secretLabels[1]][8] === '$3.25' && secretRowsByLabel[secretLabels[2]][2] === fixtureAccountValue('acct-dash') && secretRowsByLabel[secretLabels[2]][5] === '19' && secretRowsByLabel[secretLabels[2]][7] === '1,900' && secretRowsByLabel[secretLabels[2]][8] === '$4.50' && secretRowsByLabel[secretLabels[0]][2] === fixtureAccountValue('acct-secret-path') && secretRowsByLabel[secretLabels[0]][5] === '4' && secretRowsByLabel[secretLabels[0]][7] === '400' && secretRowsByLabel[secretLabels[0]][8] === '$1.25' && discriminatorState.tiles.some((t) => t.label === secretLabels[1] && t.value === '17' && t.line.includes('1,700 tok') && t.line.includes('$3.25')) && discriminatorState.tiles.some((t) => t.label === secretLabels[2] && t.value === '19' && t.line.includes('1,900 tok') && t.line.includes('$4.50')), JSON.stringify({ tiles: discriminatorState.tiles, rows: discriminatorState.rows }));
+    expect('secret-path endpoints: only opaque ep- hash labels render (dummy secret path/raw paths absent from fixture payload, endpoint JSON and DOM text)', secretDiscriminators.every((id) => /^ep-[0-9a-f]{32}$/.test(id) && fixturePayload.includes(id)) && secretLabels.every((label) => !!secretRowsByLabel[label]) && !fixturePayload.includes(DISCRIMINATOR_SECRET_RAW_PATH) && !fixturePayload.includes('sk-dum') && !fixturePayload.includes('/provider/v1') && !fixturePayload.includes('/foo/bar') && !fixturePayload.includes('/foo-bar') && !discriminatorState.pageText.includes(DISCRIMINATOR_SECRET_RAW_PATH) && !discriminatorState.pageText.includes('sk-dum') && !discriminatorState.pageText.includes('/foo/bar') && !discriminatorState.pageText.includes('/foo-bar'), JSON.stringify({ labels: secretLabels, discriminators: secretDiscriminators, payloadContainsSecret: fixturePayload.includes('sk-dum') }));
+    expect('secret-path endpoints: opaque discriminator is present and distinct on every Active endpoints row', discriminatorState.rows.length === 3 && new Set(secretDiscriminators).size === 3 && secretLabels.every((label, i) => secretRowsByLabel[label][0] === label && secretRowsByLabel[label][1] === secretProviders[i] && secretRowsByLabel[label][3] === 'Enabled · usage only' && secretRowsByLabel[label][4] === '—'), JSON.stringify(discriminatorState.rows));
+    expect('secret-path endpoints: normalize-similar raw paths (/foo/bar vs /foo-bar) stay separate with distinct opaque labels and separate requests/tokens/cost', secretRowsByLabel[secretLabels[1]][2] === fixtureAccountValue('acct-slash') && secretRowsByLabel[secretLabels[1]][5] === '17' && secretRowsByLabel[secretLabels[1]][7] === '1,700' && secretRowsByLabel[secretLabels[1]][8] === '$3.25' && secretRowsByLabel[secretLabels[2]][2] === fixtureAccountValue('acct-dash') && secretRowsByLabel[secretLabels[2]][5] === '19' && secretRowsByLabel[secretLabels[2]][7] === '1,900' && secretRowsByLabel[secretLabels[2]][8] === '$4.50' && secretRowsByLabel[secretLabels[0]][2] === fixtureAccountValue('acct-secret-path') && secretRowsByLabel[secretLabels[0]][5] === '4' && secretRowsByLabel[secretLabels[0]][7] === '400' && secretRowsByLabel[secretLabels[0]][8] === '$1.25', JSON.stringify(discriminatorState.rows));
     expect('secret-path endpoints: no page errors', discriminatorPage.errs.length === 0, JSON.stringify(discriminatorPage.errs));
     await discriminatorPage.m.close();
-
-    // ---- High-cardinality active endpoints: separate wrapping activity grid ----
-    async function highCardStateFor(width) {
-      const page = await loadPage(width, HIGH_CARD_ACTIVITY_FIXTURE);
-      await page.m.screenshot({ path: path.join(outAbs, 'high-card-w-' + width + '.png') });
-      const state = await page.m.evaluate(() => {
-        const EPS = 0.01;
-        const summary = document.getElementById('summary');
-        const flatten = (root) => Array.from(root.children).flatMap((k) => {
-          const d = getComputedStyle(k).display;
-          if (d === 'contents') return Array.from(k.children);
-          if (k.id === 'activityTiles' && d === 'grid') return Array.from(k.children);
-          return [k];
-        });
-        const kids = flatten(summary);
-        const items = kids.map((k) => {
-          const b = k.getBoundingClientRect();
-          const line = k.querySelector('.activity-line');
-          return {
-            key: k.id || (k.querySelector('.value') && k.querySelector('.value').id) || (k.classList.contains('period-control') ? 'period-control' : k.className),
-            top: b.top, left: b.left, right: b.right, bottom: b.bottom, w: b.width, h: b.height,
-            label: k.querySelector('.label') ? k.querySelector('.label').textContent : '',
-            value: k.querySelector('.value') ? k.querySelector('.value').textContent : '',
-            line: line ? line.textContent : '',
-            lineFits: !line || line.scrollWidth <= line.clientWidth + 1,
-            contentFits: k.scrollWidth <= k.clientWidth + 1 && k.scrollHeight <= k.clientHeight + 1
-          };
-        });
-        let overlap = 0;
-        for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
-          const a = kids[i].getBoundingClientRect(), b = kids[j].getBoundingClientRect();
-          if (a.left < b.right - EPS && b.left < a.right - EPS && a.top < b.bottom - EPS && b.top < a.bottom - EPS) overlap++;
-        }
-        const sr = summary.getBoundingClientRect();
-        const controls = ['refresh', 'period', 'forget'].map((id) => {
-          const el = document.getElementById(id);
-          const box = (id === 'period' ? el.closest('.period-control') : el);
-          const b = box.getBoundingClientRect();
-          const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
-          const hit = document.elementFromPoint(cx, cy);
-          return {
-            id, w: b.width, h: b.height, disabled: !!el.disabled,
-            visible: b.width > 0 && b.height > 0 && b.top >= sr.top - EPS && b.bottom <= sr.bottom + EPS &&
-              b.left >= sr.left - EPS && b.right <= sr.right + EPS && b.top >= 0 && b.bottom <= window.innerHeight,
-            hit: !!hit && (el === hit || el.contains(hit) || box === hit || box.contains(hit))
-          };
-        });
-        const stats = ['requests', 'tokens'].map((id) => {
-          const value = document.getElementById(id), box = value.parentElement, b = box.getBoundingClientRect();
-          return { id, w: b.width, value: value.textContent, label: box.querySelector('.label').textContent };
-        });
-        const quota = Array.from(document.querySelectorAll('#quotaTiles .weekly')).map((k) => {
-          const b = k.getBoundingClientRect();
-          return { w: b.width, label: k.querySelector('.label').textContent, value: k.querySelector('.value').textContent, meter: !!k.querySelector('meter') };
-        });
-        const activity = items.filter((i) => i.key.startsWith('activity-tile-'));
-        const primaryBottoms = items.filter((i) => !i.key.startsWith('activity-tile-')).map((i) => i.bottom);
-        const primaryBottom = Math.max.apply(null, primaryBottoms);
-        const grid = document.getElementById('activityTiles');
-        const gr = grid.getBoundingClientRect();
-        const rows = new Set(activity.map((i) => Math.round(i.top))).size;
-        const gridStyle = getComputedStyle(grid);
-        return {
-          summaryOverflowX: summary.scrollWidth > summary.clientWidth + 1,
-          pageOverflowX: document.documentElement.scrollWidth > window.innerWidth + 1,
-          overlap, controls, stats, quota, activity,
-          activityRows: rows,
-          gridDisplay: gridStyle.display,
-          gridColumns: gridStyle.gridTemplateColumns.split(' ').filter(Boolean).length,
-          gridBelowPrimary: gr.top >= primaryBottom - EPS,
-          gridWidth: gr.width,
-          summaryWidth: summary.clientWidth
-        };
-      });
-      await page.m.close();
-      return { state, errs: page.errs };
-    }
-    for (const w of [320, 380, 381, 390, 420, 650, 651, 900, 901, 1180]) {
-      const hc = await highCardStateFor(w);
-      const s = hc.state;
-      const prefix = 'high-card width ' + w;
-      expect(prefix + ': no page errors', hc.errs.length === 0, JSON.stringify(hc.errs));
-      expect(prefix + ': no horizontal overflow in summary or page', !s.summaryOverflowX && !s.pageOverflowX, JSON.stringify({ summaryOverflowX: s.summaryOverflowX, pageOverflowX: s.pageOverflowX }));
-      expect(prefix + ': no tile overlap with many active endpoints', s.overlap === 0, JSON.stringify(s.activity));
-      expect(prefix + ': all 15 usage-only activity tiles render readable nonempty labels/values/lines at >=160px min width', s.activity.length === 15 && s.activity.every((x) => x.label.trim() && x.value.trim() && x.line.trim() && x.lineFits && x.contentFits && x.w >= 160 - 0.5), JSON.stringify({ count: s.activity.length, widths: s.activity.map((x) => x.w), activity: s.activity }));
-      expect(prefix + ': summary/stat/quota cards keep readable widths and nonempty values', s.stats.length === 2 && s.stats.every((x) => x.w >= 72 && x.label.trim() && x.value.trim()) && s.quota.length === 2 && s.quota.every((x) => x.w >= 130 && x.label.trim() && x.value.trim() && x.meter), JSON.stringify({ stats: s.stats, quota: s.quota }));
-      expect(prefix + ': refresh/period/logout controls remain visible, enabled and hit-test reachable', s.controls.length === 3 && s.controls.every((x) => x.visible && x.hit && x.w >= 54 && x.h >= 54 && !x.disabled), JSON.stringify({ controls: s.controls, summaryWidth: s.summaryWidth }));
-      expect(prefix + ': activity tiles wrap in a separate grid below primary quota/stat controls', s.gridDisplay === 'grid' && s.gridBelowPrimary && s.activityRows >= 3 && s.gridColumns >= 1, JSON.stringify({ display: s.gridDisplay, cols: s.gridColumns, rows: s.activityRows, gridBelowPrimary: s.gridBelowPrimary, gridWidth: s.gridWidth }));
-    }
-
-    // Sticky-toolbar scroll regression: a high-cardinality activity grid has
-    // its own vertical scroll region; scrolling it to the bottom must not
-    // move or hide Refresh, period selector, or Log out in the primary sticky
-    // control region.
-    const scrollPage = await loadPage(390, HIGH_CARD_ACTIVITY_FIXTURE);
-    const scrollState = await scrollPage.m.evaluate(async () => {
-      const EPS = 0.01;
-      const summary = document.getElementById('summary');
-      const grid = document.getElementById('activityTiles');
-      const controlState = () => ['refresh', 'period', 'forget'].map((id) => {
-        const el = document.getElementById(id);
-        const box = (id === 'period' ? el.closest('.period-control') : el);
-        const b = box.getBoundingClientRect();
-        const sr = summary.getBoundingClientRect();
-        const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
-        const hit = document.elementFromPoint(cx, cy);
-        return {
-          id, left: b.left, top: b.top, width: b.width, height: b.height,
-          disabled: !!el.disabled,
-          visible: b.width > 0 && b.height > 0 && b.top >= sr.top - EPS && b.bottom <= sr.bottom + EPS &&
-            b.left >= sr.left - EPS && b.right <= sr.right + EPS && b.top >= 0 && b.bottom <= window.innerHeight,
-          hit: !!hit && (el === hit || el.contains(hit) || box === hit || box.contains(hit)),
-        };
-      });
-      const state = () => {
-        const gr = grid.getBoundingClientRect();
-        const sr = summary.getBoundingClientRect();
-        const last = grid.lastElementChild ? grid.lastElementChild.getBoundingClientRect() : null;
-        return {
-          gridScrollTop: grid.scrollTop, gridClientHeight: grid.clientHeight, gridScrollHeight: grid.scrollHeight,
-          gridTop: gr.top, gridBottom: gr.bottom,
-          lastTop: last ? last.top : null, lastBottom: last ? last.bottom : null,
-          summaryScrollTop: summary.scrollTop, summaryScrollHeight: summary.scrollHeight, summaryClientHeight: summary.clientHeight,
-          summaryTop: sr.top, summaryBottom: sr.bottom,
-          controls: controlState(),
-        };
-      };
-      const before = state();
-      grid.scrollTop = grid.scrollHeight;
-      await new Promise((r) => setTimeout(r, 40));
-      const after = state();
-      const controlsStable = before.controls.every((b, i) => {
-        const a = after.controls[i];
-        return a.id === b.id && Math.abs(a.left - b.left) <= EPS && Math.abs(a.top - b.top) <= EPS &&
-          Math.abs(a.width - b.width) <= EPS && Math.abs(a.height - b.height) <= EPS;
-      });
-      const gridStyle = getComputedStyle(grid);
-      const summaryStyle = getComputedStyle(summary);
-      return {
-        before, after, controlsStable,
-        gridOverflowY: gridStyle.overflowY, summaryOverflowY: summaryStyle.overflowY,
-        summaryMaxHeight: summaryStyle.maxHeight, summaryPosition: summaryStyle.position,
-        scrollable: before.gridScrollHeight > before.gridClientHeight + 1,
-        scrolledToBottom: after.gridScrollTop > 0 && after.gridScrollTop > before.gridScrollTop &&
-          Math.abs((after.gridScrollTop + after.gridClientHeight) - after.gridScrollHeight) <= 2,
-        lastTileInsideBottom: after.lastTop !== null && after.lastBottom <= after.gridBottom + 1 && after.lastBottom >= after.gridTop - 1,
-        noOuterScroll: after.summaryScrollTop === 0 &&
-          Math.abs(after.summaryTop - before.summaryTop) <= EPS && Math.abs(after.summaryBottom - before.summaryBottom) <= EPS,
-        controlsVisibleAfter: after.controls.every((c) => c.visible && c.hit && !c.disabled),
-      };
-    });
-    expect('sticky activity scroll: high-cardinality grid has its own scroll region and actually scrolls to bottom', scrollState.scrollable && scrollState.scrolledToBottom && scrollState.gridOverflowY === 'auto' && scrollState.lastTileInsideBottom, JSON.stringify(scrollState));
-    expect('sticky activity scroll: summary is sticky but does not scroll primary controls out; Refresh/period/Log out stay visible and hit-testable', scrollState.summaryPosition === 'sticky' && scrollState.summaryOverflowY === 'visible' && scrollState.summaryMaxHeight === 'none' && scrollState.noOuterScroll && scrollState.controlsStable && scrollState.controlsVisibleAfter && scrollState.after.controls.length === 3, JSON.stringify(scrollState));
-    expect('sticky activity scroll: no page errors', scrollPage.errs.length === 0, JSON.stringify(scrollPage.errs));
-    await scrollPage.m.close();
 
     const truncatedPage = await loadPage(390, TRUNCATED_ACTIVITY_FIXTURE);
     const truncatedState = await truncatedPage.m.evaluate(() => {
       const tables = document.querySelectorAll('#endpointWrap table');
       return {
-        activityNotes: Array.from(document.querySelectorAll('#activityTiles .activity-truncation-note')).map((n) => ({ text: n.textContent, role: n.getAttribute('role') })),
-        tiles: Array.from(document.querySelectorAll('#activityTiles .activity')).map((t) => ({
-          label: t.querySelector('.label').textContent, value: t.querySelector('.value').textContent,
-          line: t.querySelector('.activity-line').textContent, title: t.title
-        })),
         endpointNote: (document.querySelector('#endpointWrap .endpoint-truncation-note') || {}).textContent || '',
         rows: tables[1] ? Array.from(tables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : []
       };
     });
-    const noteText = truncatedState.activityNotes.map((n) => n.text).join(' | ');
-    expect('truncated activity: visible partial/omitted count notice is rendered', truncatedState.activityNotes.length === 1 && truncatedState.activityNotes[0].role === 'status' && /partial/i.test(noteText) && noteText.includes('7') && /omitted/i.test(noteText) && /truncated/i.test(noteText), JSON.stringify(truncatedState.activityNotes));
-    expect('truncated activity: nonzero usage tiles are marked partial instead of pretending complete', truncatedState.tiles.length === 3 && truncatedState.tiles.some((t) => t.label === 'Joe AI · cc.joeai.live' && t.value === '622*' && /partial/i.test(t.line) && /7/.test(t.title) && /omitted|truncated/i.test(t.title)) && truncatedState.tiles.some((t) => t.label === 'OpenRouter · openrouter.ai' && t.value === '40*' && /partial/i.test(t.line)) && truncatedState.tiles.some((t) => t.label === 'Opencode · opencode.example' && t.value === '30*' && /partial/i.test(t.line)), JSON.stringify(truncatedState.tiles));
     expect('truncated activity: endpoint section surfaces omitted row count alongside nonzero rows', /Showing 6 active endpoint rows/.test(truncatedState.endpointNote) && /7/.test(truncatedState.endpointNote) && /omitted|truncated/i.test(truncatedState.endpointNote) && truncatedState.rows.some((r) => r[5] === '622') && truncatedState.rows.some((r) => r[5] === '40'), JSON.stringify({ endpointNote: truncatedState.endpointNote, rows: truncatedState.rows }));
     expect('truncated activity: no page errors', truncatedPage.errs.length === 0, JSON.stringify(truncatedPage.errs));
     await truncatedPage.m.close();
@@ -2065,20 +1654,19 @@ function loadPlaywright() {
       await page.waitForTimeout(50);
     }
     const dynamicSnapshot = () => dynamicPage.m.evaluate(() => ({
-      activity: document.querySelectorAll('#activityTiles .activity').length,
       quota: document.querySelectorAll('#quotaTiles .weekly').length,
       text: document.getElementById('endpointWrap').textContent,
       quotaText: document.getElementById('quotaWrap').textContent,
       status: document.getElementById('status').textContent
     }));
     let dyn = await dynamicSnapshot();
-    expect('dynamic: initial built-in quota tiles + usage-only activity tiles render', dyn.activity === 3 && dyn.quota === 2 && dyn.text.includes('Joe AI') && dyn.text.includes('CCD1') && dyn.text.includes('Opencode') && dyn.quotaText.includes('CommandCode') && !dyn.quotaText.includes('Opencode'), JSON.stringify({ activity: dyn.activity, quota: dyn.quota, quotaText: dyn.quotaText.slice(0, 160) }));
+    expect('dynamic: initial built-in quota tiles + endpoint activity rows render', dyn.quota === 2 && dyn.text.includes('Joe AI') && dyn.text.includes('CCD1') && dyn.text.includes('Opencode') && dyn.quotaText.includes('CommandCode') && !dyn.quotaText.includes('Opencode'), JSON.stringify({ quota: dyn.quota, quotaText: dyn.quotaText.slice(0, 160) }));
         await refreshWith(dynamicPage.m, DISCONNECT_FIXTURE);
         dyn = await dynamicSnapshot();
-        expect('disconnect/removal: activity tiles, endpoint rows and quota row disappear on refresh', dyn.activity === 1 && dyn.quota === 1 && !dyn.text.includes('Joe AI') && !dyn.text.includes('CCD1') && !dyn.text.includes('Opencode') && !dyn.quotaText.includes('CommandCode') && !dyn.quotaText.includes('Opencode') && dyn.text.includes('OpenRouter'), JSON.stringify({ activity: dyn.activity, quota: dyn.quota, text: dyn.text.slice(0, 240), quotaText: dyn.quotaText.slice(0, 240) }));
+        expect('disconnect/removal: endpoint rows and quota row disappear on refresh', dyn.quota === 1 && !dyn.text.includes('Joe AI') && !dyn.text.includes('CCD1') && !dyn.text.includes('Opencode') && !dyn.quotaText.includes('CommandCode') && !dyn.quotaText.includes('Opencode') && dyn.text.includes('OpenRouter'), JSON.stringify({ quota: dyn.quota, text: dyn.text.slice(0, 240), quotaText: dyn.quotaText.slice(0, 240) }));
         await refreshWith(dynamicPage.m, ACTIVITY_FIXTURE);
         dyn = await dynamicSnapshot();
-        expect('dynamic: restore restores activity/endpoint/quota state', dyn.activity === 3 && dyn.quota === 2 && dyn.text.includes('Opencode') && !dyn.quotaText.includes('Opencode'), JSON.stringify({ activity: dyn.activity, quota: dyn.quota, quotaText: dyn.quotaText.slice(0, 160) }));
+        expect('dynamic: restore restores activity/endpoint/quota state', dyn.quota === 2 && dyn.text.includes('Opencode') && !dyn.quotaText.includes('Opencode'), JSON.stringify({ quota: dyn.quota, quotaText: dyn.quotaText.slice(0, 160) }));
     expect('dynamic refresh: no page errors', dynamicPage.errs.length === 0, JSON.stringify(dynamicPage.errs));
     await dynamicPage.m.close();
 
@@ -2091,13 +1679,9 @@ function loadPlaywright() {
     async function keyedSnapshot() {
       return await keyedPage.m.evaluate(async () => {
         const endpointTables = document.querySelectorAll('#endpointWrap table');
-        const activityRows = Array.from(document.querySelectorAll('#activityTiles .activity'));
         const endpointRows = endpointTables[1] ? Array.from(endpointTables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : [];
         return {
           summaryHidden: document.getElementById('summary').hidden,
-          tileCount: activityRows.length,
-          tileLabels: activityRows.map((r) => r.querySelector('.label').textContent),
-          tileValues: activityRows.map((r) => r.querySelector('.value').textContent),
           endpointRows,
           accountsText: document.getElementById('accountsWrap').textContent,
           status: document.getElementById('status').textContent,
@@ -2128,16 +1712,15 @@ function loadPlaywright() {
       ROTATED_KEYED_CONSUMER_FIXTURE.endpoint_activity[0].credential_id,
       ROTATED_KEYED_CONSUMER_FIXTURE.endpoint_activity[1].credential_id,
     ];
-    expect('keyed consumer: fresh production-shaped keyed payload renders one grouped tile and keyed accounts/credentials', keyedBefore.summaryHidden === false && keyedBefore.tileCount === 1 && keyedBefore.tileLabels[0] === 'Keyed · a.example' && keyedBefore.tileValues[0] === '30' && keyedBefore.endpointRows.length === 2 && keyedBefore.endpointRows.every((r) => r[0] === 'Keyed · a.example' && r[2] === KEYED_ACCOUNT) && keyedBefore.accountsText.includes(KEYED_ACCOUNT) && storageHasNoIds(keyedBefore, keyedFixtureIds), JSON.stringify(keyedBefore));
+    expect('keyed consumer: fresh production-shaped keyed payload renders one grouped tile and keyed accounts/credentials', keyedBefore.summaryHidden === false && keyedBefore.endpointRows.length === 2 && keyedBefore.endpointRows.every((r) => r[0] === 'Keyed · a.example' && r[2] === KEYED_ACCOUNT) && keyedBefore.accountsText.includes(KEYED_ACCOUNT) && storageHasNoIds(keyedBefore, keyedFixtureIds), JSON.stringify(keyedBefore));
     expect('keyed consumer: rotated fixture uses new valid keyed IDs and no ID mapping is persisted', rotatedFixtureIds[0] !== KEYED_ACCOUNT && rotatedFixtureIds[1] !== KEYED_ENDPOINT_ID && rotatedFixtureIds[2] !== keyedFixtureIds[2] && rotatedFixtureIds.every((id) => /^(?:ep-|cred-)?[0-9a-f]{32}$/.test(id)) && storageHasNoIds(keyedBefore, rotatedFixtureIds), JSON.stringify({ rotatedFixtureIds }));
     await refreshWith(keyedPage.m, ROTATED_KEYED_CONSUMER_FIXTURE);
     const keyedAfter = await keyedSnapshot();
-    expect('keyed consumer: simulated restart rotation re-renders new opaque IDs correctly without stale mapping', keyedAfter.tileCount === 1 && keyedAfter.tileValues[0] === '30' && keyedAfter.endpointRows.length === 2 && keyedAfter.endpointRows.every((r) => r[2] === rotatedFixtureIds[0]) && keyedAfter.accountsText.includes(rotatedFixtureIds[0]) && !keyedAfter.accountsText.includes(KEYED_ACCOUNT) && keyedAfter.storage.session.length === 0 && keyedAfter.storage.cacheKeys.length === 0 && keyedAfter.storage.cookie === '' && storageHasNoIds(keyedAfter, [...keyedFixtureIds, ...rotatedFixtureIds]), JSON.stringify(keyedAfter));
+    expect('keyed consumer: simulated restart rotation re-renders new opaque IDs correctly without stale mapping', keyedAfter.endpointRows.length === 2 && keyedAfter.endpointRows.every((r) => r[2] === rotatedFixtureIds[0]) && keyedAfter.accountsText.includes(rotatedFixtureIds[0]) && !keyedAfter.accountsText.includes(KEYED_ACCOUNT) && keyedAfter.storage.session.length === 0 && keyedAfter.storage.cacheKeys.length === 0 && keyedAfter.storage.cookie === '' && storageHasNoIds(keyedAfter, [...keyedFixtureIds, ...rotatedFixtureIds]), JSON.stringify(keyedAfter));
     async function rejectKeyedPayload(invalidPayload) {
       return await keyedPage.m.evaluate(async (p) => {
         const before = {
           endpointHtml: document.getElementById('endpointWrap').innerHTML,
-          activityHtml: document.getElementById('activityTiles').innerHTML,
           accountsText: document.getElementById('accountsWrap').textContent,
         };
         window.fetch = function (url) {
@@ -2153,7 +1736,6 @@ function loadPlaywright() {
           refresh: document.getElementById('refresh').disabled,
           period: document.getElementById('period').disabled,
           endpointPreserved: document.getElementById('endpointWrap').innerHTML === before.endpointHtml,
-          activityPreserved: document.getElementById('activityTiles').innerHTML === before.activityHtml,
           accountsPreserved: document.getElementById('accountsWrap').textContent === before.accountsText,
           endpointRows,
           bodyHasLegacyAlias: /deadbeef|a1b2c3d4|cafebabe|0123456789abcdef01234567/.test(document.body.textContent + ' ' + document.getElementById('endpointWrap').innerHTML),
@@ -2165,22 +1747,19 @@ function loadPlaywright() {
     const invalidKeyedCases = Object.assign({ legacyLacksKeyedFields: LEGACY_UNKEYED_CONSUMER_FIXTURE }, INVALID_KEYED_FIELD_FIXTURES);
     for (const [caseName, payload] of Object.entries(invalidKeyedCases)) {
       const r = await rejectKeyedPayload(payload);
-      expect('keyed consumer: ' + caseName + ' is rejected, prior valid dashboard preserved, no legacy alias/ID rendered or persisted', r.status === 'Dashboard returned an unexpected response.' && r.refresh === false && r.period === false && r.endpointPreserved && r.activityPreserved && r.accountsPreserved && r.endpointRows.length === 2 && r.endpointRows.every((row) => row[2] === rotatedFixtureIds[0]) && r.bodyHasLegacyAlias === false && r.session.length === 0 && r.local.every(([k, v]) => allowedStorageKeys.includes(k) && !/(?:deadbeef|a1b2c3d4|cafebabe|0123456789abcdef01234567|11111111111111111111111111111111|66666666666666666666666666666666)/.test(String(v))), JSON.stringify(r));
+      expect('keyed consumer: ' + caseName + ' is rejected, prior valid dashboard preserved, no legacy alias/ID rendered or persisted', r.status === 'Dashboard returned an unexpected response.' && r.refresh === false && r.period === false && r.endpointPreserved && r.accountsPreserved && r.endpointRows.length === 2 && r.endpointRows.every((row) => row[2] === rotatedFixtureIds[0]) && r.bodyHasLegacyAlias === false && r.session.length === 0 && r.local.every(([k, v]) => allowedStorageKeys.includes(k) && !/(?:deadbeef|a1b2c3d4|cafebabe|0123456789abcdef01234567|11111111111111111111111111111111|66666666666666666666666666666666)/.test(String(v))), JSON.stringify(r));
     }
     const validEdgePage = await loadPage(390, VALID_KEYED_EDGE_FIXTURE);
     const validEdgeState = await validEdgePage.m.evaluate(() => {
       const endpointTables = document.querySelectorAll('#endpointWrap table');
-      const activityRows = Array.from(document.querySelectorAll('#activityTiles .activity'));
       const endpointRows = endpointTables[1] ? Array.from(endpointTables[1].tBodies[0].rows).map((tr) => Array.from(tr.children).map((td) => td.textContent)) : [];
       return {
         summaryHidden: document.getElementById('summary').hidden,
-        tileCount: activityRows.length,
-        tileValues: activityRows.map((r) => r.querySelector('.value').textContent),
         endpointRows,
         accountsText: document.getElementById('accountsWrap').textContent,
       };
     });
-    expect('keyed consumer: valid empty discriminator and Unattributed account are accepted', validEdgeState.summaryHidden === false && validEdgeState.tileCount === 1 && validEdgeState.tileValues[0] === '30' && validEdgeState.endpointRows.length === 2 && validEdgeState.endpointRows.some((r) => r[2] === KEYED_ACCOUNT) && validEdgeState.endpointRows.some((r) => r[2] === 'Unattributed') && validEdgeState.accountsText.includes('Unattributed'), JSON.stringify(validEdgeState));
+    expect('keyed consumer: valid empty discriminator and Unattributed account are accepted', validEdgeState.summaryHidden === false && validEdgeState.endpointRows.length === 2 && validEdgeState.endpointRows.some((r) => r[2] === KEYED_ACCOUNT) && validEdgeState.endpointRows.some((r) => r[2] === 'Unattributed') && validEdgeState.accountsText.includes('Unattributed'), JSON.stringify(validEdgeState));
     expect('keyed consumer: no page errors', keyedPage.errs.length === 0 && validEdgePage.errs.length === 0, JSON.stringify({ keyed: keyedPage.errs, edge: validEdgePage.errs }));
     await validEdgePage.m.close();
     await keyedPage.m.close();

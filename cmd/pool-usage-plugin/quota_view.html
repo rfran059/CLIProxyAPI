@@ -33,7 +33,7 @@
   .pill.ok{color:var(--accent);border-color:var(--accent)} .pill.warn{color:var(--warn);border-color:var(--warn)} .pill.bad{color:var(--danger);border-color:var(--danger)}
 
   [hidden]{display:none!important} .section{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:1rem;overflow-x:auto}.section th,.section td{border:0;border-bottom:1px solid var(--border);padding:.65rem .5rem;text-align:left}.section .numeric{text-align:right;font-variant-numeric:tabular-nums}.section li+li{margin-top:.45rem}.section .pill{margin-right:.55rem}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .metrics{--tile:72px;display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0 4px}.quota-tiles{display:contents}#activityTiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px;align-items:stretch;align-content:start;min-width:0;max-height:35vh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin:12px 0 4px}#activityTiles:empty{display:none}.metrics.sticky{position:sticky;top:0;z-index:20;max-height:none;overflow:visible;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{flex:1 1 0;height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile select:disabled{opacity:.5;cursor:not-allowed}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}.tile.refresh .tile-label{font-size:12px;line-height:1.2}
+  .metrics{--tile:72px;display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0 4px}.quota-tiles{display:contents}.metrics.sticky{position:sticky;top:0;z-index:20;max-height:none;overflow:visible;background:var(--bg);padding:.5rem 0 .5rem}.metrics.sticky::before,.metrics.sticky::after{content:"";position:absolute;top:100%;width:12px;height:12px;background:radial-gradient(circle at 100% 100%,transparent 12px,var(--bg) 12.5px)}.metrics.sticky::before{left:0}.metrics.sticky::after{right:0;transform:scaleX(-1)}.metrics .stat{flex:1 1 0;height:var(--tile);min-width:0;background:var(--panel);padding:8px}.tile{width:var(--tile);height:var(--tile);padding:0;background:var(--panel);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit;cursor:pointer;text-align:center}.tile:hover,tbody tr:hover{background:var(--hover)}.tile select{width:100%;height:100%;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:center}.tile select:disabled{opacity:.5;cursor:not-allowed}.tile option{background:var(--panel);color:var(--text)}.tile svg{vertical-align:middle}.tile .tile-label{display:block;font-size:.75rem;margin-top:3px;color:var(--muted)}.tile.refresh .tile-label{font-size:12px;line-height:1.2}
   @media(max-width:650px){.metrics{--tile:54px}:root{--tile:54px}}
   /* EasyCLIProxyAPI v0.3.140 · styles.css, tokens/base.css, usage-page.css, ui-refinements.css */
   body{font-family:'Inter','Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,'Noto Sans','Noto Sans SC',sans-serif;font-size:14px;line-height:1.6}
@@ -42,9 +42,9 @@
   .stat .label{font-size:12px;font-weight:590;letter-spacing:-.01em;line-height:1.25;text-transform:none}.metrics .stat{container-type:inline-size}.stat .value{font-size:clamp(16px,18cqi,28px);font-weight:650;letter-spacing:-.045em;line-height:1.02}
   .period-control{position:relative}.period-control select{appearance:none;padding-inline:7px 24px}.period-control svg{position:absolute;inset-inline-end:10px;top:50%;transform:translateY(-50%);pointer-events:none}
   @media(max-width:650px){.period-control select{padding-inline:3px 19px;font-size:12px}.period-control svg{inset-inline-end:7px;width:9px}.metrics .stat{height:var(--tile)}.metrics .stat .value{font-size:16px}.section th,.section td{padding:.35rem .4rem}}
-  @media(max-width:900px){.metrics{display:flex;flex-wrap:wrap}#refresh{order:1;flex:0 0 var(--tile);width:var(--tile)}.period-control{order:2;flex:0 0 var(--tile);width:var(--tile)}.metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2)}.metrics .stat:not(.weekly):not(.activity){height:var(--tile)}.metrics .stat.activity{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}.metrics .logout{order:4;flex:0 0 var(--tile);width:var(--tile)}.metrics .weekly{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}}
-  @media(max-width:380px){.metrics .logout{order:3;margin-left:auto}.metrics .stat:not(.weekly):not(.activity){order:4;flex:1 1 calc(50% - 4px)}.metrics .weekly .label{font-size:11px}#activityTiles .activity .label{font-size:11px}}
-  .metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0;padding:6px 8px;overflow:hidden}#activityTiles .activity{display:flex;flex-direction:column;min-height:var(--tile);height:auto;padding:6px 8px;overflow:visible;flex:1 1 0;min-width:0;background:var(--panel);container-type:inline-size}.weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#activityTiles .activity .label{line-height:1.15;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}.weekly .value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:0}#activityTiles .activity .value-row{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:0}.weekly .value-row .value,#activityTiles .activity .value-row .value{font-size:clamp(13px,10cqi,22px);line-height:1;margin-bottom:0}.weekly .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:nowrap;text-align:right;flex:0 0 auto}#activityTiles .activity .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:normal;overflow-wrap:anywhere;text-align:right;flex:0 1 auto;min-width:0}#activityTiles .activity .activity-line{margin-top:auto;font-size:clamp(9px,5.5cqi,11px);line-height:1.15;color:var(--muted);min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;word-break:break-word}
+  @media(max-width:900px){.metrics{display:flex;flex-wrap:wrap}#refresh{order:1;flex:0 0 var(--tile);width:var(--tile)}.period-control{order:2;flex:0 0 var(--tile);width:var(--tile)}.metrics .stat:not(.weekly){order:3;flex:1 1 calc((100% - var(--tile)*3 - 32px)/2)}.metrics .stat:not(.weekly){height:var(--tile)}.metrics .logout{order:4;flex:0 0 var(--tile);width:var(--tile)}.metrics .weekly{order:5;flex:1 1 calc(50% - 4px);height:var(--tile)}}
+  @media(max-width:380px){.metrics .logout{order:3;margin-left:auto}.metrics .stat:not(.weekly){order:4;flex:1 1 calc(50% - 4px)}.metrics .weekly .label{font-size:11px}}
+  .metrics .weekly{display:flex;flex-direction:column;height:var(--tile);min-height:0;padding:6px 8px;overflow:hidden}.weekly .label{line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.weekly .value-row{display:flex;align-items:baseline;justify-content:space-between;gap:4px;margin-bottom:0}.weekly .value-row .value{font-size:clamp(13px,10cqi,22px);line-height:1;margin-bottom:0}.weekly .window-suffix{font-size:clamp(10px,6cqi,12px);line-height:1.15;color:var(--muted);font-weight:400;white-space:nowrap;text-align:right;flex:0 0 auto}
   .weekly meter{display:block;width:100%;height:5px;margin-top:auto;flex-shrink:0;appearance:none;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-bar{height:5px;background:var(--panel-2);border:0;border-radius:99px}
   .weekly meter::-webkit-meter-optimum-value{background:var(--fill-gradient,var(--success));border-radius:99px;background-size:var(--fill-size,100% 100%);background-repeat:no-repeat}
@@ -53,18 +53,10 @@
   .section-head{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.4rem}.section-head h2{margin:0}
   .view-toggle{font:inherit;font-size:12px;font-weight:500;line-height:1.6;color:var(--muted);background:var(--panel-2);border:1px solid var(--border);border-radius:6px;padding:1px 9px;cursor:pointer}
   .view-toggle:hover{color:var(--text)}.view-toggle[aria-pressed="true"]{color:var(--accent);border-color:var(--accent)}
-  .activity-truncation-note,.activity-scope-note,.activity-unavailable-note{grid-column:1/-1;flex:1 1 100%;font-size:11px;line-height:1.35;color:var(--muted);padding:2px 4px}
-  #activityTiles .activity.usage-only-scope{min-height:var(--tile);height:auto}
-  #activityTiles .activity.usage-only-scope .activity-line{font-size:clamp(8px,5cqi,10px);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;overflow-wrap:anywhere}
-  #activityTiles .activity.pricing-warning{min-height:var(--tile);height:auto;overflow:visible}
-  #activityTiles .activity.pricing-warning .activity-line{font-size:clamp(8px,5cqi,10px);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.15;overflow-wrap:anywhere}
   .endpoint-truncation-note{color:var(--muted)}
   /* The final backend label (including its keyed opaque discriminator) must
-     remain visible at narrow/touch widths: let activity labels wrap instead
-     of ellipsizing the distinguishing suffix, and let the card grow to fit.
-     Active-endpoint table cells likewise wrap the complete label. */
-  #activityTiles .stat.activity.has-discriminator{min-height:var(--tile);height:auto;overflow:visible}
-  #activityTiles .stat.activity.has-discriminator .label{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+     remain visible in the Active endpoints table: wrap the complete label
+     instead of ellipsizing the distinguishing suffix. */
   .endpoint-activity-table td:first-child{white-space:normal;overflow-wrap:anywhere}
 </style>
 </head>
@@ -87,7 +79,6 @@
     <div id="quotaTiles" class="quota-tiles" role="group" aria-label="Quota usage"></div>
     <button id="forget" type="button" class="tile logout" aria-label="Log out and forget key" title="Log out and forget key"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m9-8h8v16h-8"/></svg><span class="tile-label">Log out</span></button>
   </div>
-  <div id="activityTiles" class="quota-tiles" role="group" aria-label="Endpoint activity"></div>
   <div class="section"><h2>Quota windows</h2><p class="sub">Combined % left per pool window; cooldown accounts have that window exhausted.</p><div id="quotaWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Account activity</h2><button id="accountsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">Success rate excludes canceled requests. Input counts only uncached input tokens; cached input is shown under Cache. Cost starts at $0.00 and adds configured model prices where available. A * means pricing is underdefined (missing/incomplete price row) and unpriced usage counted as $0.</p><div id="accountsWrap"></div></div>
   <div class="section"><div class="section-head"><h2>Model usage</h2><button id="modelsGroup" type="button" class="view-toggle" aria-pressed="false">Separate</button></div><p class="sub">One row per model for the selected period, busiest first. A * on Cost means pricing is underdefined and unpriced usage counted as $0.</p><div id="modelsWrap"></div></div>
@@ -117,7 +108,6 @@
   var summaryEl = document.getElementById('summary');
   var quotaWrap = document.getElementById('quotaWrap');
   var quotaTiles = document.getElementById('quotaTiles');
-  var activityTiles = document.getElementById('activityTiles');
   var accountsWrap = document.getElementById('accountsWrap');
   var modelsWrap = document.getElementById('modelsWrap');
   var issuesWrap = document.getElementById('issuesWrap');
@@ -320,193 +310,6 @@
     function activityTruncatedCount(data) {
       var n = data && data.endpoint_activity_truncated;
       return (typeof n === 'number' && Number.isSafeInteger(n) && n > 0) ? n : 0;
-    }
-    function activityTileState(group, id, partial, truncated) {
-      var eligible = group.requests - group.canceled;
-      var success = eligible > 0 ? 100 * (eligible - group.failed) / eligible : NaN;
-      var costInfo = activityCostInfo(group.costKnown, group.costDefined, group.cost);
-      var includeCostVisible = costInfo.text + (costInfo.underdefined ? ' (pricing underdefined)' : '');
-      var cost = includeCostVisible;
-      var scope = group.excludedAccounts > 0;
-      var label = group.label || group.name || humanizeName(group.provider);
-      // Every activity tile is usage-only credential activity. Mixed-auth
-      // endpoints also exclude quota-backed sibling rows (their per-credential
-      // activity is in the Active endpoints table; the quota matrix pools
-      // quota only), so their visible line/title/aria must disclose that
-      // scope rather than presenting the usage-only subset as the total.
-      var activity = scope
-        ? tok(group.tokens) + ' tok · ' + cost + ' · usage-only creds · Active endpoints table'
-        : tok(group.tokens) + ' tok · ' + (Number.isFinite(success) ? success.toFixed(1) + '%' : '—') + ' · ' + cost;
-      if (group.accounts > 1) activity += ' · ' + group.accounts + ' accts';
-      if (partial) activity += ' · partial';
-      var accountsText = group.accounts + ' usage-only credential' + (group.accounts === 1 ? '' : 's');
-      var title = 'Usage-only credential activity for ' + label + ': ' + num(group.requests) + ' requests, ' + tok(group.tokens) +
-        ' tokens, ' + (Number.isFinite(success) ? success.toFixed(1) + '% success' : 'success n/a') +
-        ', ' + costInfo.title +
-        ' across ' + accountsText +
-        (partial ? ' — partial totals: ' + num(truncated) + ' endpoint rows omitted (truncated)' : '');
-      if (scope) {
-        var excludedCostInfo = activityCostInfo(group.excludedCostKnown, group.excludedCostDefined, group.excludedCost);
-        title += '; excludes ' + num(group.excludedRequests) + ' requests, ' + tok(group.excludedTokens) + ' tokens, ' + excludedCostInfo.title +
-          ' from ' + group.excludedAccounts + ' quota-backed sibling auth' + (group.excludedAccounts === 1 ? '' : 's') +
-          ' — see per-credential activity/request/token/cost in the Active endpoints table' +
-          ' (the quota matrix shows pooled quota only)';
-      }
-      return {
-        id: id,
-        label: label,
-        suffix: scope ? 'usage-only req' : 'req',
-        text: num(group.requests) + (partial ? '*' : ''),
-        activity: activity,
-        title: title,
-        scope: scope,
-        pricingWarning: costInfo.underdefined,
-        discriminator: group.discriminator || '',
-        excludedAccounts: scope ? group.excludedAccounts : 0,
-        excludedRequests: scope ? group.excludedRequests : 0,
-        hidden: false,
-        value: 0,
-        fill: null,
-        aria: title
-      };
-    }
-    function createActivityTile(state) {
-      var card = el('div', { class: 'stat activity' + (state.discriminator ? ' has-discriminator' : '') + (state.scope ? ' usage-only-scope' : '') + (state.pricingWarning ? ' pricing-warning' : ''), id: state.id, role: 'group', 'data-usage-scope': 'usage-only-credentials', 'aria-label': state.aria });
-      card.setAttribute('data-endpoint-discriminator', state.discriminator || '');
-      if (state.scope) {
-        card.setAttribute('data-excluded-quota-auths', String(state.excludedAccounts));
-        card.setAttribute('data-excluded-quota-requests', String(state.excludedRequests));
-      }
-      card.title = state.title;
-      card.appendChild(el('div', { class: 'label', text: state.label }));
-      card.appendChild(el('div', { class: 'value-row' }, [
-        el('div', { class: 'value', text: state.text }),
-        el('span', { class: 'window-suffix', text: state.suffix })
-      ]));
-      card.appendChild(el('div', { class: 'activity-line', text: state.activity }));
-      return card;
-    }
-    function renderActivityTiles(data, wrap) {
-      clear(wrap);
-      if (data && data.endpoint_activity_unavailable === true) {
-        wrap.appendChild(el('div', {
-          class: 'activity-unavailable-note', role: 'status',
-          text: 'Endpoint activity is unavailable for this range; endpoint request, token, success and cost figures are unknown, not zero.'
-        }));
-        return;
-      }
-      var truncated = activityTruncatedCount(data);
-      var partial = truncated > 0;
-      if (partial) {
-        wrap.appendChild(el('div', {
-          class: 'activity-truncation-note', role: 'status',
-          text: 'Activity totals are partial: ' + num(truncated) + ' endpoint rows omitted (truncated). Request, token, cost and account totals exclude them.'
-        }));
-      }
-      var byEndpoint = new Map(), excludedByEndpoint = new Map(), order = [];
-      var rows = Array.isArray(data && data.endpoint_activity) ? data.endpoint_activity : [];
-      function activityKey(e) {
-        var provider = String(e.provider || '');
-        var endpointId = typeof e.endpoint_id === 'string' ? e.endpoint_id.trim() : '';
-        var host = String(e.host || '');
-        if (!provider && !endpointId) return '';
-        // Stable opaque endpoint identity + provider composite, not display
-        // label/vendor/host: same-name/same-host groups differing by port or
-        // base path keep separate activity tiles and unmerged totals.
-        return endpointId ? 'id:' + endpointId + '\u0000provider:' + provider : JSON.stringify([provider, host]);
-      }
-      function addUsage(target, e) {
-        var requests = Number(e.requests) || 0;
-        var failed = Number(e.failed) || 0;
-        var canceled = Number(e.canceled) || 0;
-        var tokens = Number(e.total_tokens) || 0;
-        target.requests += requests;
-        target.failed += failed;
-        target.canceled += canceled;
-        target.tokens += tokens;
-        if (e.cost_known === true && typeof e.cost === 'number') {
-          target.cost += e.cost;
-          if (e.cost_defined === false) target.costDefined = false;
-        } else if (requests > 0 || tokens > 0 || failed > 0 || canceled > 0) {
-          // A verified zero-usage idle quota sibling is cost-neutral: it
-          // still counts for excluded scope/accounts, but its unknown/empty
-          // cost must not erase known or underdefined pricing from active
-          // siblings. Active rows without a known cost still propagate unknown.
-          target.costKnown = false;
-        }
-      }
-      rows.forEach(function (e) {
-        if (!e) return;
-        var endpointKey = activityKey(e);
-        if (!endpointKey) return;
-        if (e.has_quota) {
-          var excluded = excludedByEndpoint.get(endpointKey);
-          if (!excluded) {
-            excluded = { accounts: 0, requests: 0, failed: 0, canceled: 0, tokens: 0, cost: 0, costKnown: true, costDefined: true };
-            excludedByEndpoint.set(endpointKey, excluded);
-          }
-          excluded.accounts++;
-          addUsage(excluded, e);
-          return;
-        }
-        if (!(e.requests > 0) && !(e.total_tokens > 0) && !(e.failed > 0 || e.canceled > 0)) return;
-        var provider = String(e.provider || '');
-        var endpointId = typeof e.endpoint_id === 'string' ? e.endpoint_id.trim() : '';
-        var host = String(e.host || '');
-        var discriminator = typeof e.endpoint_discriminator === 'string' ? e.endpoint_discriminator.trim() : '';
-        if (!byEndpoint.has(endpointKey)) {
-          byEndpoint.set(endpointKey, {
-            provider: provider, name: e.name || e.endpoint || provider, host: host, endpointId: endpointId, discriminator: discriminator,
-            endpoint: String(e.endpoint || ''),
-            requests: 0, failed: 0, canceled: 0, tokens: 0, cost: 0,
-            costKnown: true, costDefined: true, accounts: 0,
-            excludedAccounts: 0, excludedRequests: 0, excludedTokens: 0, excludedCost: 0, excludedCostKnown: true, excludedCostDefined: true
-          });
-          order.push(endpointKey);
-        }
-        var group = byEndpoint.get(endpointKey);
-        group.accounts++;
-        addUsage(group, e);
-      });
-      byEndpoint.forEach(function (group, key) {
-        var excluded = excludedByEndpoint.get(key);
-        if (!excluded) return;
-        group.excludedAccounts = excluded.accounts;
-        group.excludedRequests = excluded.requests;
-        group.excludedTokens = excluded.tokens;
-        group.excludedCost = excluded.cost;
-        group.excludedCostKnown = excluded.costKnown;
-        group.excludedCostDefined = excluded.costDefined;
-      });
-      var mixed = [];
-      order.forEach(function (key) { var group = byEndpoint.get(key); if (group.excludedAccounts > 0) mixed.push(group); });
-      if (mixed.length > 0) {
-        var excludedAuths = 0, excludedRequests = 0, excludedTokens = 0, excludedCost = 0, excludedCostKnown = true, excludedCostDefined = true;
-        mixed.forEach(function (g) {
-          excludedAuths += g.excludedAccounts; excludedRequests += g.excludedRequests; excludedTokens += g.excludedTokens;
-          if (g.excludedCostKnown) excludedCost += g.excludedCost; else excludedCostKnown = false;
-          if (!g.excludedCostDefined) excludedCostDefined = false;
-        });
-        var excludedCostInfo = activityCostInfo(excludedCostKnown, excludedCostDefined, excludedCost);
-        wrap.appendChild(el('div', {
-          class: 'activity-scope-note', role: 'status',
-          text: 'Mixed-auth usage-only scope: ' + mixed.length + ' activity tile' + (mixed.length === 1 ? ' shows' : 's show') +
-            ' usage-only credential activity only; ' + excludedAuths + ' quota-backed sibling auth' + (excludedAuths === 1 ? ' is' : 's are') +
-            ' excluded (' + num(excludedRequests) + ' requests, ' + tok(excludedTokens) + ' tokens, ' +
-            excludedCostInfo.prose + ') — see per-credential activity/request/token/cost in the Active endpoints table; ' +
-            'the quota matrix shows pooled quota only.'
-        }));
-      }
-      order.forEach(function (key) {
-        var group = byEndpoint.get(key);
-        // The backend emits the final disambiguated label; never invent a
-        // frontend suffix that could diverge from the Active endpoints table.
-        group.label = group.endpoint || group.name || humanizeName(group.provider);
-      });
-      order.forEach(function (key, i) {
-        var group = byEndpoint.get(key);
-        wrap.appendChild(createActivityTile(activityTileState(group, 'activity-tile-' + i, partial, truncated)));
-      });
     }
   function findArray(data, names) {
     if (!data || typeof data !== 'object') return null;
@@ -767,9 +570,8 @@
   function renderAll(data) {
       // Build every replacement section off-DOM first. If any builder throws,
       // the live panels, summary tiles and lastData are still the previous view.
-      var nextTiles = el('div'), nextActivity = el('div'), nextQuota = el('div'), nextAccounts = el('div'), nextModels = el('div'), nextIssues = el('div'), nextEndpoints = el('div');
+      var nextTiles = el('div'), nextQuota = el('div'), nextAccounts = el('div'), nextModels = el('div'), nextIssues = el('div'), nextEndpoints = el('div');
       renderUsageTiles(data, nextTiles);
-      renderActivityTiles(data, nextActivity);
       renderQuota(data, nextQuota);
       renderAccounts(data, nextAccounts);
       renderModels(data, nextModels);
@@ -780,7 +582,6 @@
       // step of the commit throws.
       var snap = {
         quotaTiles: Array.prototype.slice.call(quotaTiles.childNodes),
-        activityTiles: Array.prototype.slice.call(activityTiles.childNodes),
         quota: Array.prototype.slice.call(quotaWrap.childNodes),
         accounts: Array.prototype.slice.call(accountsWrap.childNodes),
         models: Array.prototype.slice.call(modelsWrap.childNodes),
@@ -794,7 +595,6 @@
         document.getElementById('requests').textContent = summary.requests;
         document.getElementById('tokens').textContent = summary.tokens;
         replaceChildrenWith(quotaTiles, Array.prototype.slice.call(nextTiles.childNodes));
-        replaceChildrenWith(activityTiles, Array.prototype.slice.call(nextActivity.childNodes));
         replaceChildrenWith(quotaWrap, Array.prototype.slice.call(nextQuota.childNodes));
         replaceChildrenWith(accountsWrap, Array.prototype.slice.call(nextAccounts.childNodes));
         replaceChildrenWith(modelsWrap, Array.prototype.slice.call(nextModels.childNodes));
@@ -805,7 +605,6 @@
         document.getElementById('requests').textContent = snap.requests;
         document.getElementById('tokens').textContent = snap.tokens;
         nativeReplaceChildren.apply(quotaTiles, snap.quotaTiles);
-        nativeReplaceChildren.apply(activityTiles, snap.activityTiles);
         nativeReplaceChildren.apply(quotaWrap, snap.quota);
         nativeReplaceChildren.apply(accountsWrap, snap.accounts);
         nativeReplaceChildren.apply(modelsWrap, snap.models);
@@ -918,7 +717,7 @@
   function lock() {
     restorePeriod();
     key = ''; input.value = ''; login.hidden = false; unlockBtn.disabled = false; setBusy(false);
-    currentLoad++; summaryEl.hidden = true; clear(quotaTiles); clear(activityTiles); clear(quotaWrap); clear(accountsWrap); clear(modelsWrap); clear(issuesWrap); clear(endpointWrap);
+    currentLoad++; summaryEl.hidden = true; clear(quotaTiles); clear(quotaWrap); clear(accountsWrap); clear(modelsWrap); clear(issuesWrap); clear(endpointWrap);
     setStatus('Locked. Enter the management key to load dashboard again.');
   }
   // While one dashboard request is in flight the controls that start
